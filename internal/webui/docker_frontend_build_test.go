@@ -102,14 +102,18 @@ func TestDockerfileVerifiesLocaleFilesBeforeFrontendBuild(t *testing.T) {
 	}
 }
 
-func TestDockerfileUsesPinnedPnpmForCorepack(t *testing.T) {
+func TestDockerfileDownloadsPinnedPnpmForBuildArchitecture(t *testing.T) {
 	root := repoRoot(t)
 	content, err := os.ReadFile(filepath.Join(root, "Dockerfile"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(content), "corepack prepare pnpm@10.33.0") {
-		t.Fatal("Dockerfile must pin corepack pnpm@10.33.0 (Dockhand blocks npm registry lookups for other versions)")
+	dockerfile := string(content)
+	if !strings.Contains(dockerfile, `require("./frontend/package.json").packageManager`) {
+		t.Fatal("Dockerfile must read the pnpm pin from frontend/package.json")
+	}
+	if !strings.Contains(dockerfile, `releases/download/v${PNPM_VERSION}/pnpm-linux-${PNPM_ARCH}.tar.gz`) {
+		t.Fatal("Dockerfile must download the pinned pnpm release for the frontend build architecture")
 	}
 }
 

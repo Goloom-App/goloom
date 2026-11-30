@@ -17,16 +17,17 @@ RUN mkdir -p /src/internal/webui && \
     rm -f frontend/src/views/ai/ProactiveTriggersView.tsx \
           frontend/src/views/recurring/RecurringPostsView.tsx.bak \
           frontend/src/views/rss/RSSFeedsView.tsx.bak && \
-    corepack enable && \
-    (corepack prepare pnpm@10.33.0 --activate || \
-      (curl -fsSL https://github.com/pnpm/pnpm/releases/download/v10.33.4/pnpm-linux-x64 -o /usr/local/bin/pnpm && \
-       chmod +x /usr/local/bin/pnpm)) && \
+    PNPM_VERSION="$(node -p 'require("./frontend/package.json").packageManager.split("@")[1]')" && \
+    PNPM_ARCH="$(node -p 'process.arch')" && \
+    curl -fsSL "https://github.com/pnpm/pnpm/releases/download/v${PNPM_VERSION}/pnpm-linux-${PNPM_ARCH}.tar.gz" -o /tmp/pnpm.tar.gz && \
+    tar -xzf /tmp/pnpm.tar.gz -C /usr/local/bin pnpm && \
+    rm /tmp/pnpm.tar.gz && \
     pnpm --version && \
     CI=true pnpm --dir frontend install --frozen-lockfile && \
     pnpm --dir frontend build
 
 # Use an official Go image with the security fixes required by go.mod.
-FROM --platform=$BUILDPLATFORM golang:1.27.3-alpine3.24 AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine3.24 AS builder
 
 WORKDIR /src
 
