@@ -7,8 +7,9 @@ Self-hosted social media scheduling and automation server (Go backend, embedded 
 ## Local Contracts
 
 - Single Go module; server entry `cmd/server`, bootstrap `internal/app/app.go`
-- Go module requires Go 1.26.10 or newer
+- Go module requires Go 1.26.11 or newer
 - Frontend build output is embedded from `internal/webui/dist` (tracked: `index.html`, `manifest.json`, `sw.js` — tracked so a plain `go build` without a fresh frontend build still embeds the service worker)
+- Docker frontend stage installs the pnpm version from `frontend/package.json` using the GitHub release for the build architecture. Keep install and frontend build in one RUN step for Dockhand.
 - Locales: `locales/de.json` + `locales/en.json` must stay key-identical
 - User API-token creation/revocation (`api/user_api_tokens.go`) uses `auth.PrincipalCanManageAPIToken`: callers with scopes or a team binding, regardless of `Kind`, may manage only tokens within their effective scopes and with the exact same team binding; callers without restrictions (including browser sessions) retain unrestricted token management. Revocation requires a successful owned-token metadata lookup before authorization; lookup failures are logged and return `internal_error` (500). Authority violations return `api_token_exceeds_authority` (403).
 - Browser-session exchange (`POST /v1/auth/session/token`) accepts only valid tokens with no scopes and no team binding, including bootstrap/recovery tokens. Restricted tokens return `api_token_session_requires_full_access` (403) before creating a session or cookies; session-store failures are logged and return `internal_error` (500).

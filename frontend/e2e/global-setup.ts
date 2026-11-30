@@ -47,14 +47,11 @@ export default async function globalSetup(config: FullConfig) {
     return
   }
 
-  const scheduled = new Date()
-  scheduled.setUTCDate(scheduled.getUTCDate() + 1)
-  scheduled.setUTCHours(15, 30, 0, 0)
-
+  // Calendar specs open the current month, including on its last day.
   const body = JSON.stringify({
     title: E2E_SEEDED_POST_TITLE,
     content: 'Seeded draft for Playwright E2E.',
-    scheduled_at: scheduled.toISOString(),
+    scheduled_at: new Date().toISOString(),
     target_accounts: [] as string[],
     draft: true,
   })
