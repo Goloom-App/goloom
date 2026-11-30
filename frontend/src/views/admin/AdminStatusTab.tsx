@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 
 import { Icon } from '../../icons'
@@ -330,7 +331,7 @@ const PIPELINE_SEGMENTS: { key: keyof BackendAdminMetrics; cls: string; label: s
   { key: 'posts_cancelled', cls: 'admin-pipeline__seg--cancelled', label: 'admin.cancelled' },
 ]
 
-function PostPipelineBar({ metrics, t }: { metrics: BackendAdminMetrics; t: (key: string, opts?: Record<string, unknown>) => string }) {
+function PostPipelineBar({ metrics, t }: { metrics: BackendAdminMetrics; t: TFunction }) {
   const segments = PIPELINE_SEGMENTS.map((seg) => ({ ...seg, value: Number(metrics[seg.key] ?? 0) }))
   const total = segments.reduce((sum, seg) => sum + seg.value, 0)
   if (total === 0) {
