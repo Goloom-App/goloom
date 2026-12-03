@@ -187,7 +187,7 @@ export function ContentCalendarView({
                       <div
                         role="button"
                         tabIndex={0}
-                        className={`content-calendar__post-chip ${canEditScheduledPosts ? 'content-calendar__post-chip--draggable' : ''}`}
+                        className={`content-calendar__post-chip ${post.status === 'draft' ? 'content-calendar__post-chip--draft' : ''} ${canEditScheduledPosts ? 'content-calendar__post-chip--draggable' : ''}`}
                         draggable={canEditScheduledPosts}
                         onDragStart={(event) => {
                           if (!canEditScheduledPosts) {
@@ -207,6 +207,9 @@ export function ContentCalendarView({
                       >
                         <span className="content-calendar__post-time">{format(parseISO(post.scheduledAt), 'HH:mm')}</span>
                         <span className="content-calendar__post-title">{post.title || t('common.untitled')}</span>
+                        {post.status === 'draft' && (
+                          <span className="content-calendar__post-status">{t('common.draft')}</span>
+                        )}
                       </div>
                     </div>
                   ))}

@@ -42,6 +42,7 @@ Own package manager (pnpm), own build pipeline (tsc + vite), own test framework 
 - Chat composer scope filters both `view_context.visible.composer.targets` and the model note. Detach and `/clear` survive automatic edits until the composer closes or its explicit AI-chat action re-attaches.
 - Sidebar team menu stays within Radix available height/width; only team list scrolls, with Create team fixed below it. Preserve keyboard navigation and theme tokens; regression: `e2e/sidebar-team-menu.spec.ts`.
 - Local-storage helpers: `src/appStorage.ts` (settings, last section/team keys)
+- Calendar drafts use a neutral grid chip and the existing translated draft status in grid and list views.
 - Theming: CSS variables in `src/index.css`; the accent family derives from `--brand-primary` (team brand color, set inline on `<html>` by `App.tsx`; default purple fallback). Theme/breakpoint hooks in `src/hooks/useTheme.ts`
 - i18n: `src/i18n/` (i18next)
 - Components: `src/components/` (reusable UI)

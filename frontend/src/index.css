@@ -3452,6 +3452,24 @@ select {
   filter: brightness(1.2);
 }
 
+.content-calendar__post-chip--draft {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  background: var(--surface-hover);
+  color: var(--text-soft);
+  border: 1px solid var(--border-soft);
+}
+
+.content-calendar__post-chip--draft:hover {
+  background: color-mix(in srgb, var(--surface-hover) 93%, var(--text));
+  filter: none;
+}
+
+.content-calendar__post-status {
+  grid-column: 1 / -1;
+  font-weight: 600;
+}
+
 .content-calendar__post-time {
   font-weight: 700;
 }
