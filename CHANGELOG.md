@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.3.4](https://github.com/Goloom-App/goloom/compare/v0.3.3...v0.3.4) (2026-12-03)
+
+
+### Features
+
+* **mcp:** complete recurring draft workflow ([#253](https://github.com/Goloom-App/goloom/issues/253)) ([cd1d7a8](https://github.com/Goloom-App/goloom/commit/cd1d7a8ce1d151a645113c089dda512f93a2291e))
+
+
+### Bug Fixes
+
+* **calendar:** distinguish draft posts ([#252](https://github.com/Goloom-App/goloom/issues/252)) ([32e0bf4](https://github.com/Goloom-App/goloom/commit/32e0bf4a327e07dcf4ce434dccdf11c0cce2a6f3))
+* **deps:** apply remaining Renovate updates ([#248](https://github.com/Goloom-App/goloom/issues/248)) ([277a677](https://github.com/Goloom-App/goloom/commit/277a6773c174654684d53c65a4da59d48d418443))
+* **deps:** integrate Renovate updates ([#242](https://github.com/Goloom-App/goloom/issues/242)) ([9e32b56](https://github.com/Goloom-App/goloom/commit/9e32b5639efb81ade403228bf0d179a40dc9dc19))
+
 ## [0.3.3](https://github.com/Goloom-App/goloom/compare/v0.3.2...v0.3.3) (2026-10-26)
 
 
