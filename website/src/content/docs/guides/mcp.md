@@ -64,7 +64,7 @@ A token with **no scopes** has full access. To restrict an agent, grant scopes
 - `read` — required to open the MCP connection and use any read tool (teams,
   posts, calendar, analytics, brand profile).
 - `write:draft` / `write:schedule` / `write` — needed for `draft_post` /
-  `schedule_post` / the campaign- and feed-creating tools.
+  `schedule_post` and `schedule_draft` / the campaign- and feed-creating tools.
 - `delete` — needed for `delete_post`.
 
 You can also bind a token to a **single team**. Grant only what an agent needs —
@@ -103,10 +103,11 @@ entry looks like this:
 | `get_brand_profile` | Read the team's tonality, style rules, identity and knowledge sources. |
 | `get_calendar` | Get scheduled, pending and draft posts for a date range. |
 | `find_free_slot` | Find the next free time slot (supports weekday names). |
-| `schedule_post` | Schedule a post, with per-platform content overrides. |
+| `schedule_post` | Create and schedule a new post, with per-platform content overrides. |
 | `draft_post` | Save a post as a draft. |
+| `schedule_draft` | Schedule a saved draft in place, optionally correcting its title or default text. |
 | `get_posts` | List posts, optionally filtered by status. |
-| `modify_post` | Update content, schedule, targets or overrides of a post. |
+| `modify_post` | Update content, schedule, targets or overrides of a post. Drafts remain drafts. |
 | `delete_post` | Delete a scheduled or draft post. |
 | `search_posts` | Search posts by text, date range or status. |
 | `create_campaign` | Create a campaign with structure, hashtags and instructions. |
@@ -119,9 +120,20 @@ entry looks like this:
 | `get_hashtag_performance` | Best-performing hashtags from published-post analytics. |
 | `get_analytics_timeslots` | Best times to post: weekday/hour slots ranked by historical engagement, in a chosen timezone. |
 
+## Schedule a reviewed draft
+
+Call `schedule_draft` with the draft's `team_id`, `post_id` and a future
+`scheduled_at` timestamp in RFC3339 format. The MCP token must belong to the
+requested team, grant `read` and effective `write:schedule`, and act on behalf
+of a team editor or owner.
+
+Use optional `title` or `content` to correct wording as part of scheduling.
+The same post becomes `pending` and retains its media, destinations and
+per-account text. A post that has already left the draft queue returns an error.
+
 ## Validation
 
-`schedule_post`, `draft_post`, `modify_post`, `create_recurring` and
+`schedule_post`, `schedule_draft`, `draft_post`, `modify_post`, `create_recurring` and
 `create_rss_feed` validate their input before anything is stored:
 
 - **A title is required.** Every post needs an explicit `title` (including

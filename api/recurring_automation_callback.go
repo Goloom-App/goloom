@@ -83,13 +83,16 @@ func (a *API) createRecurringAutomationPost(
 		}
 	}
 	scheduledAt := meta.ScheduledAt
-	if res.ScheduledAt != nil && !res.ScheduledAt.IsZero() {
-		scheduledAt = res.ScheduledAt.UTC()
-	} else if res.SuggestedScheduledAt != nil && !res.SuggestedScheduledAt.IsZero() {
-		scheduledAt = res.SuggestedScheduledAt.UTC()
-	}
 	draft := recurringAutomationDraftFromMeta(meta)
-	if meta.PostKind != "announcement" && meta.OutputMode == domain.AutomationOutputPublishNow {
+	if !meta.OutputMode.IsExplicitDraft() {
+		if res.ScheduledAt != nil && !res.ScheduledAt.IsZero() {
+			scheduledAt = res.ScheduledAt.UTC()
+		} else if res.SuggestedScheduledAt != nil && !res.SuggestedScheduledAt.IsZero() {
+			scheduledAt = res.SuggestedScheduledAt.UTC()
+		}
+	}
+	if meta.PostKind != domain.TemplatePostRoleAnnouncement &&
+		domain.NormalizeAutomationOutputMode(string(meta.OutputMode)) == domain.AutomationOutputPublishNow {
 		draft = false
 		scheduledAt = time.Now().UTC()
 	}

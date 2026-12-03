@@ -81,7 +81,7 @@ func parseRecurringAutomationMeta(payload json.RawMessage) *recurringAutomationM
 	return &recurringAutomationMeta{
 		TemplateID:            raw.TemplateID,
 		PostKind:              postKind,
-		OutputMode:            domain.NormalizeAutomationOutputMode(raw.OutputMode),
+		OutputMode:            domain.AutomationOutputMode(raw.OutputMode),
 		ScheduledAt:           scheduledAt,
 		TemplateOccurrenceAt:  occurrenceAt,
 		Draft:                 raw.Draft,
@@ -100,11 +100,8 @@ func recurringAutomationDraftFromMeta(meta *recurringAutomationMeta) bool {
 	if meta == nil {
 		return true
 	}
-	if meta.PostKind == "announcement" {
-		return false
+	if meta.PostKind == domain.TemplatePostRoleAnnouncement {
+		return meta.OutputMode.IsExplicitDraft()
 	}
-	if meta.OutputMode == domain.AutomationOutputDraft {
-		return true
-	}
-	return meta.Draft
+	return domain.NormalizeAutomationOutputMode(string(meta.OutputMode)) == domain.AutomationOutputDraft || meta.Draft
 }

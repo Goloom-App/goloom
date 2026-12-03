@@ -2,6 +2,8 @@ package scheduler
 
 import (
 	"context"
+	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -11,49 +13,94 @@ import (
 	"git.f4mily.net/goloom/internal/rss"
 )
 
-func TestRecurringDispatchFailureCreatesVisibleFallback(t *testing.T) {
-	for _, announcement := range []bool{false, true} {
-		t.Run(map[bool]string{false: "main", true: "announcement"}[announcement], func(t *testing.T) {
-			ctx := context.Background()
-			s, manager, team, user := newRecurringAIFixture(t, false)
-			enabled := true
-			if _, err := s.UpdateTeam(ctx, team.ID, domain.UpdateTeamInput{Name: team.Name, IsAIEnabled: &enabled}); err != nil {
-				t.Fatal(err)
-			}
-			acc, err := s.CreateAccount(ctx, team.ID, domain.ConnectedAccount{Provider: "mastodon", InstanceURL: "https://example.test", Username: "fallback", AccessToken: "tok", AuthType: domain.AccountAuthTypeOAuthToken})
-			if err != nil {
-				t.Fatal(err)
-			}
-			tpl, err := s.CreatePostTemplate(ctx, team.ID, domain.AuthenticatedPrincipal{User: user}, domain.CreatePostTemplateInput{Title: "Template", Content: "Template content", TargetAccountIDs: []string{acc.ID}, RecurrenceJSON: `{"kind":"weekly","weekdays":[1],"hour":9,"minute":0,"timezone":"UTC"}`, Enabled: &enabled})
-			if err != nil {
-				t.Fatal(err)
-			}
-			tpl.AiEnhanceEnabled = true
-			tpl.AnnouncementEnabled = true
-			tpl.AiEnhanceAnnouncement = true
-			tpl.AnnouncementContent = "Announcement content"
-			tpl.AnnouncementCounterNext = 1
-			svc := New(testLogger(), s, provider.NewRegistry(), time.Minute, 1, 0, 0, 0, 0, manager)
-			at := time.Now().UTC().Add(72 * time.Hour)
-			if announcement {
-				err = svc.materializeAnnouncement(ctx, &tpl, at, true)
-			} else {
-				err = svc.createScheduledPostFromTemplate(ctx, &tpl, at, at, domain.TemplatePostRoleMain)
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			posts, err := s.ListTeamPosts(ctx, team.ID)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(posts) != 1 {
-				t.Fatalf("dispatch failure lost template: posts=%d", len(posts))
-			}
-			if posts[0].AIFallbackReason == nil || *posts[0].AIFallbackReason != "dispatch_failed" {
-				t.Fatalf("fallback reason=%v", posts[0].AIFallbackReason)
-			}
-		})
+func TestMaterializeRecurringOutputMode(t *testing.T) {
+	for _, tt := range []struct {
+		mode domain.AutomationOutputMode
+		want domain.PostStatus
+	}{
+		{domain.AutomationOutputDraft, domain.PostStatusDraft},
+		{domain.AutomationOutputScheduled, domain.PostStatusPending},
+		{domain.AutomationOutputPublishNow, domain.PostStatusPending},
+	} {
+		for _, failAI := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/dispatch-fallback=%t", tt.mode, failAI), func(t *testing.T) {
+				ctx := context.Background()
+				s, manager, team, user := newRecurringAIFixture(t, false)
+				if _, err := s.UpdateTeam(ctx, team.ID, domain.UpdateTeamInput{Name: team.Name, IsAIEnabled: boolPtr(failAI)}); err != nil {
+					t.Fatal(err)
+				}
+				acc, err := s.CreateAccount(ctx, team.ID, domain.ConnectedAccount{Provider: "mastodon", InstanceURL: "https://example.test", Username: "fallback", AccessToken: "tok", AuthType: domain.AccountAuthTypeOAuthToken})
+				if err != nil {
+					t.Fatal(err)
+				}
+				tpl, err := s.CreatePostTemplate(ctx, team.ID, domain.AuthenticatedPrincipal{User: user}, domain.CreatePostTemplateInput{
+					Title: "Event {counter}", Content: "Event content", TargetAccountIDs: []string{acc.ID},
+					RecurrenceJSON: `{"kind":"weekly","weekdays":[1],"hour":9,"minute":0,"timezone":"UTC"}`,
+					Enabled:        boolPtr(true), OutputMode: tt.mode, AiEnhanceEnabled: boolPtr(failAI),
+					AnnouncementEnabled: boolPtr(true), AiEnhanceAnnouncement: boolPtr(failAI),
+					AnnouncementTitle: "Announcement {counter}", AnnouncementContent: "Announcement content",
+					AnnouncementDaysBefore: intPtr(2), CounterNext: intPtr(3), AnnouncementCounterNext: intPtr(4),
+					Visibility: domain.PostVisibilityPrivate,
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				// Pin the next slot so draft and scheduled modes have a stable date to preserve.
+				at := time.Now().UTC().Truncate(time.Second).Add(72 * time.Hour)
+				if err := s.SetPostTemplateMaterializationState(ctx, tpl.ID, &at, 3, 4); err != nil {
+					t.Fatal(err)
+				}
+				svc := New(testLogger(), s, provider.NewRegistry(), time.Minute, 1, 0, 0, 0, 0, manager)
+				before := time.Now().UTC()
+				if advanced, err := svc.materializeTemplateOccurrence(ctx, &tpl, at); err != nil || !advanced {
+					t.Fatalf("materialize advanced=%t err=%v", advanced, err)
+				}
+				after := time.Now().UTC()
+				linked, err := s.ListPostTemplateLinkedPosts(ctx, team.ID, tpl.ID)
+				if err != nil || len(linked) != 2 {
+					t.Fatalf("linked posts=%d err=%v, want the main post and its announcement", len(linked), err)
+				}
+				byRole := make(map[string]domain.PostTemplateLinkedPost)
+				for _, item := range linked {
+					byRole[item.TemplatePostRole] = item
+				}
+				for _, want := range []struct {
+					role, title, content string
+					date                 time.Time
+					counter              int
+				}{
+					{domain.TemplatePostRoleMain, "Event 3", "Event content", at, 3},
+					{domain.TemplatePostRoleAnnouncement, "Announcement 4", "Announcement content", at.Add(-48 * time.Hour), 4},
+				} {
+					item := byRole[want.role]
+					post, err := s.GetScheduledPost(ctx, team.ID, item.ID)
+					if err != nil {
+						t.Fatalf("get %s post: %v", want.role, err)
+					}
+					if post.Status != tt.want || post.Title != want.title || post.Content != want.content ||
+						post.Visibility != domain.PostVisibilityPrivate || post.Source != domain.PostSourceAutomation ||
+						!reflect.DeepEqual(post.TargetAccounts, []string{acc.ID}) {
+						t.Errorf("%s post has wrong status or content: %+v", want.role, post)
+					}
+					if !item.TemplateOccurrenceAt.Equal(at) || item.TemplateCounter == nil || *item.TemplateCounter != want.counter {
+						t.Errorf("%s post lost occurrence or counter: %+v", want.role, item)
+					}
+					if tt.mode == domain.AutomationOutputPublishNow && want.role == domain.TemplatePostRoleMain {
+						if post.ScheduledAt.Before(before) || post.ScheduledAt.After(after) {
+							t.Errorf("publish-now date %s outside materialization window", post.ScheduledAt)
+						}
+					} else if !post.ScheduledAt.Equal(want.date) {
+						t.Errorf("%s date=%s, want %s", want.role, post.ScheduledAt, want.date)
+					}
+					if failAI && (post.AIFallbackReason == nil || *post.AIFallbackReason != "dispatch_failed") {
+						t.Errorf("%s fallback reason=%v", want.role, post.AIFallbackReason)
+					}
+					if !failAI && post.AIFallbackReason != nil {
+						t.Errorf("%s unexpectedly used fallback", want.role)
+					}
+				}
+			})
+		}
 	}
 }
 

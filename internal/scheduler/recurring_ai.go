@@ -108,7 +108,7 @@ func (s *Service) submitRecurringAnnouncementAIEnhancement(
 		expandedContent: expandedContent,
 		expandedTitle:   expandedTitle,
 		scheduledAt:     scheduledAt,
-		draft:           false,
+		draft:           tmpl.OutputMode.IsExplicitDraft(),
 		targetAccounts:  targets,
 		templateCounter: tmpl.AnnouncementCounterNext,
 		occurrenceAt:    mainEventAt,

@@ -31,7 +31,7 @@ by REST, MCP and the AI chat pre-check (`CheckLimits`).
 
 - **REST**: `handleCreatePost`, `handleUpdatePost`, `handleValidatePost`
   (preview, no `RequireTeam`).
-- **MCP**: `schedule_post`, `draft_post`, `modify_post`; `create_recurring` /
+- **MCP**: `schedule_post`, `schedule_draft`, `draft_post`, `modify_post`; `create_recurring` /
   `create_rss_feed` reuse `ResolveTargets` (templates/feeds have targets but no
   post body).
 - **Automation** (RSS/AI/recurring callbacks, template materialization, review
