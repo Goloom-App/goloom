@@ -117,7 +117,7 @@ jobs:
     if: needs.changes.outputs.backend == 'true'
     services:
       postgres:
-        image: postgres:18-alpine
+        image: postgres:19-alpine
         env:
           POSTGRES_PASSWORD: test
           POSTGRES_DB: goloom_test
