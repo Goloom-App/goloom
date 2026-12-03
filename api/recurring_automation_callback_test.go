@@ -494,3 +494,78 @@ func TestRecurringAutomationLegacyRejectsUnsafeTemplateMedia(t *testing.T) {
 		}
 	}
 }
+
+func TestRecurringAutomationCallbackOutputMode(t *testing.T) {
+	for _, tt := range []struct {
+		mode string
+		want domain.PostStatus
+	}{
+		{"draft", domain.PostStatusDraft},
+		{"scheduled", domain.PostStatusPending},
+		{"publish_now", domain.PostStatusPending},
+		{"", domain.PostStatusPending},
+	} {
+		for _, kind := range []string{domain.TemplatePostRoleMain, domain.TemplatePostRoleAnnouncement} {
+			// Publish-now and legacy main dates have separate policies.
+			if kind == domain.TemplatePostRoleMain && (tt.mode == "publish_now" || tt.mode == "") {
+				continue
+			}
+			for _, fallback := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/%s/fallback=%t", tt.mode, kind, fallback), func(t *testing.T) {
+					ctx := context.Background()
+					f, account, tmpl := newRecurringCallbackFixture(t)
+					occ := time.Date(2027, 2, 1, 9, 0, 0, 0, time.UTC)
+					at := occ
+					if kind == domain.TemplatePostRoleAnnouncement {
+						at = occ.Add(-48 * time.Hour)
+					}
+					payload, err := json.Marshal(map[string]any{"params": map[string]any{
+						"target_account_ids": []string{account.ID},
+						"recurring_automation": map[string]any{
+							"template_id": tmpl.ID, "post_kind": kind,
+							// Older queued announcement jobs carry draft=false even in draft mode.
+							"output_mode": tt.mode, "draft": false,
+							"scheduled_at": at.Format(time.RFC3339), "template_occurrence_at": occ.Format(time.RFC3339),
+							"post_title": "Event #3", "fallback_content": "Template content",
+							"template_counter": 3, "visibility": "private",
+						},
+					}})
+					if err != nil {
+						t.Fatal(err)
+					}
+					job := makeRecurringJob(t, f, payload)
+					status := domain.AIJobStatusCompleted
+					content := "Generated content"
+					result := json.RawMessage(fmt.Sprintf(`{"content":%q,"scheduled_at":"2027-01-01T10:00:00Z"}`, content))
+					wantAt := at
+					if fallback {
+						status, result, content = domain.AIJobStatusFailed, nil, "Template content"
+					} else if tt.want != domain.PostStatusDraft {
+						wantAt = time.Date(2027, 1, 1, 10, 0, 0, 0, time.UTC)
+					}
+					f.api.CompleteAIJob(ctx, job.ID, status, result, "test failure")
+
+					posts, err := f.store.ListTeamPosts(ctx, f.team.ID)
+					if err != nil || len(posts) != 1 {
+						t.Fatalf("posts=%d err=%v, want one post", len(posts), err)
+					}
+					post := posts[0]
+					if post.Status != tt.want || !post.ScheduledAt.Equal(wantAt) || post.Content != content {
+						t.Errorf("status=%s date=%s content=%q, want %s %s %q", post.Status, post.ScheduledAt, post.Content, tt.want, wantAt, content)
+					}
+					linked, err := f.store.ListPostTemplateLinkedPosts(ctx, f.team.ID, tmpl.ID)
+					if err != nil || len(linked) != 1 {
+						t.Fatalf("linked posts=%d err=%v, want one linked post", len(linked), err)
+					}
+					if linked[0].ID != post.ID || linked[0].TemplatePostRole != kind || !linked[0].TemplateOccurrenceAt.Equal(occ) ||
+						post.PostTemplateID == nil || *post.PostTemplateID != tmpl.ID ||
+						post.TemplateCounter == nil || *post.TemplateCounter != 3 ||
+						post.Title != "Event #3" || post.Visibility != domain.PostVisibilityPrivate || post.Source != domain.PostSourceAutomation ||
+						!reflect.DeepEqual(post.TargetAccounts, []string{account.ID}) {
+						t.Errorf("post lost template metadata: %+v", post)
+					}
+				})
+			}
+		}
+	}
+}

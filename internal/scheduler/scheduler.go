@@ -724,7 +724,7 @@ func (s *Service) materializeAnnouncement(ctx context.Context, tmpl *domain.Post
 		Visibility:            tmpl.Visibility,
 		MediaIDs:              tmpl.MediaIDs,
 		MediaExcludeByAccount: tmpl.MediaExcludeByAccount,
-		Draft:                 false,
+		Draft:                 tmpl.OutputMode.IsExplicitDraft(),
 		AuthorUserID:          &authorID,
 		PostTemplateID:        &tplID,
 		TemplateCounter:       &counterVal,
@@ -742,6 +742,7 @@ func (s *Service) materializeAnnouncement(ctx context.Context, tmpl *domain.Post
 	if fallbackReason != nil {
 		s.logger.WarnContext(ctx, "recurring automation: used template fallback", "job_id", "", "template_id", tmpl.ID, "post_id", post.ID, "reason", *fallbackReason)
 	}
+	s.notifyReviewCreated(ctx, tmpl.TeamID, post)
 	if advanceCounter {
 		return s.store.AdvancePostTemplateAnnouncementCounter(ctx, tmpl.ID, tmpl.AnnouncementCounterNext+1)
 	}

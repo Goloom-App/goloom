@@ -390,6 +390,11 @@ const (
 const DefaultRSSContentTemplate = "{title}\n\n{link}"
 const DefaultRSSTitleTemplate = "{title}"
 
+// IsExplicitDraft distinguishes draft mode from legacy missing output modes.
+func (mode AutomationOutputMode) IsExplicitDraft() bool {
+	return strings.EqualFold(strings.TrimSpace(string(mode)), string(AutomationOutputDraft))
+}
+
 func NormalizeAutomationOutputMode(raw string) AutomationOutputMode {
 	switch strings.TrimSpace(strings.ToLower(raw)) {
 	case string(AutomationOutputScheduled):
