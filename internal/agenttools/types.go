@@ -113,6 +113,16 @@ type SchedulePostOutput struct {
 	Status      string `json:"status"`
 }
 
+// ===== Schedule Draft =====
+
+type ScheduleDraftInput struct {
+	TeamID      string  `json:"team_id" jsonschema:"Team ID bound to the API token"`
+	PostID      string  `json:"post_id" jsonschema:"ID of the saved draft"`
+	ScheduledAt string  `json:"scheduled_at" jsonschema:"Future publication time (RFC3339)"`
+	Title       *string `json:"title,omitempty" jsonschema:"Replacement title, if the draft's wording needs a correction"`
+	Content     *string `json:"content,omitempty" jsonschema:"Replacement default post text, if the draft's wording needs a correction. Saved per-account text stays as written."`
+}
+
 // ===== Draft Post =====
 
 type DraftPostInput struct {

@@ -98,7 +98,7 @@ func All() []*Tool {
 		// run after the user confirms; the MCP adapter ignores Confirm.
 		define[DraftPostInput, DraftPostOutput](spec{
 			name:       "draft_post",
-			desc:       "Save a post as a draft (not scheduled, not published). Pass target_account_ids; use account_content_override for shorter per-platform variants.",
+			desc:       "Save a post as a draft (not scheduled, not published). Pass target_accounts; use account_content_override for shorter per-platform variants.",
 			scope:      auth.ScopeWriteDraft,
 			transports: transportsShared,
 		}, coreDraftPost),
@@ -117,11 +117,17 @@ func All() []*Tool {
 		}, coreCreateCampaign),
 		define[SchedulePostInput, SchedulePostOutput](spec{
 			name:       "schedule_post",
-			desc:       "Schedule a post for publication at a specific time. Use account_content_override for per-platform character limits.",
+			desc:       "Create and schedule a new post for publication at a specific time. Use account_content_override for per-platform character limits.",
 			scope:      auth.ScopeWriteSchedule,
 			confirm:    true,
 			transports: transportsShared,
 		}, coreSchedulePost),
+		define[ScheduleDraftInput, SchedulePostOutput](spec{
+			name:       "schedule_draft",
+			desc:       "Schedule a saved draft in place at a future time using its post ID. Optionally correct its title or default text in the same action. Keeps destinations and per-account text and returns the same post ID.",
+			scope:      auth.ScopeWriteSchedule,
+			transports: transportsMCPOnly,
+		}, coreScheduleDraft),
 		define[DeletePostInput, DeletePostOutput](spec{
 			name:       "delete_post",
 			desc:       "Delete a scheduled or draft post.",

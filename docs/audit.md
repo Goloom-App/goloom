@@ -81,7 +81,7 @@ a missing custom sink persists through the store directly.
 | `create_recurring` | `recurring.create` / `recurring` |
 | `create_rss_feed` | `rss_feed.create` / `rss_feed` |
 | `schedule_post`, `draft_post` | `post.create` / `post` |
-| `modify_post` | `post.update` / `post` |
+| `modify_post`, `schedule_draft` | `post.update` / `post` |
 | `delete_post` | `post.delete` / `post` |
 
 Historical `campaign.create`/`campaign` records remain intact and readable.

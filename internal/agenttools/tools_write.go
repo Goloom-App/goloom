@@ -2,7 +2,9 @@ package agenttools
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -161,6 +163,79 @@ func coreSchedulePost(ctx context.Context, d Deps, inv Invocation, in SchedulePo
 		return SchedulePostOutput{}, err
 	}
 	if err := d.recordAudit(ctx, inv, prepared.EffectiveTeam, "post.create", "post", post.ID, "Scheduled post"); err != nil {
+		return SchedulePostOutput{}, err
+	}
+	return SchedulePostOutput{
+		PostID:      post.ID,
+		ScheduledAt: post.ScheduledAt.Format(time.RFC3339),
+		Status:      string(post.Status),
+	}, nil
+}
+
+func coreScheduleDraft(ctx context.Context, d Deps, inv Invocation, in ScheduleDraftInput) (SchedulePostOutput, error) {
+	if inv.Principal.TokenTeamID == nil || *inv.Principal.TokenTeamID != in.TeamID {
+		return SchedulePostOutput{}, fmt.Errorf("forbidden: a token bound to the requested team is required")
+	}
+	if err := requireScope(inv, auth.ScopeWriteSchedule); err != nil {
+		return SchedulePostOutput{}, err
+	}
+	allowed, err := d.Store.UserHasAnyTeamRole(ctx, inv.Principal.User.ID, in.TeamID, roleEditor...)
+	if err != nil || !allowed {
+		return SchedulePostOutput{}, fmt.Errorf("forbidden: team editor or owner role required")
+	}
+	scheduledAt, err := time.Parse(time.RFC3339, in.ScheduledAt)
+	if err != nil {
+		return SchedulePostOutput{}, fmt.Errorf("invalid scheduled_at: %w", err)
+	}
+
+	existing, err := d.Store.GetScheduledPost(ctx, in.TeamID, in.PostID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return SchedulePostOutput{}, fmt.Errorf("post not found")
+	}
+	if err != nil {
+		return SchedulePostOutput{}, err
+	}
+	if existing.Source == domain.PostSourceImported {
+		return SchedulePostOutput{}, fmt.Errorf("imported posts are read-only")
+	}
+	transition := domain.UpdatePostPatch{
+		ScheduledAt:    domain.PatchField[time.Time]{Value: scheduledAt, Set: true},
+		Draft:          domain.PatchField[bool]{Set: true},
+		ReviewComplete: domain.PatchField[bool]{Value: true, Set: true},
+	}
+	// The guarded transition locks the draft until the invocation commits.
+	// Validation and optional edits use that row and roll back the transition
+	// if they fail, along with any audit write.
+	post, err := d.Store.PatchScheduledPost(ctx, in.TeamID, in.PostID, transition)
+	if err != nil {
+		return SchedulePostOutput{}, err
+	}
+	versions, err := d.Store.ListPostVersionsForTeamPost(ctx, in.TeamID, in.PostID)
+	if err != nil {
+		return SchedulePostOutput{}, err
+	}
+	var edit domain.UpdatePostPatch
+	if in.Title != nil {
+		edit.Title = domain.PatchField[string]{Value: *in.Title, Set: true}
+	}
+	if in.Content != nil {
+		edit.Content = domain.PatchField[string]{Value: *in.Content, Set: true}
+	}
+	merged, _ := domain.ApplyPostPatch(post, versions, edit)
+	prepared, err := d.Posts.Prepare(ctx, in.TeamID, merged, postservice.Options{CheckLimits: true, RequireTeam: true, RejectPastScheduledAt: true})
+	if err != nil {
+		return SchedulePostOutput{}, err
+	}
+	if err := postservice.ValidationError(prepared.Validation); err != nil {
+		return SchedulePostOutput{}, err
+	}
+	if edit.Title.Set || edit.Content.Set {
+		post, err = d.Store.PatchScheduledPost(ctx, in.TeamID, in.PostID, edit)
+		if err != nil {
+			return SchedulePostOutput{}, err
+		}
+	}
+	if err := d.recordAudit(ctx, inv, in.TeamID, "post.update", "post", post.ID, "Scheduled draft"); err != nil {
 		return SchedulePostOutput{}, err
 	}
 	return SchedulePostOutput{

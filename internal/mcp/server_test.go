@@ -15,13 +15,14 @@ import (
 	"git.f4mily.net/goloom/internal/domain"
 	"git.f4mily.net/goloom/internal/provider"
 	"git.f4mily.net/goloom/internal/security"
+	"git.f4mily.net/goloom/internal/store"
 	"git.f4mily.net/goloom/internal/store/sqlite"
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type mcpFixture struct {
-	store   *sqlite.Store
+	store   store.Store
 	handler *Handler
 	user    domain.User
 	team    domain.Team
@@ -40,7 +41,12 @@ func newMCPFixture(t *testing.T) mcpFixture {
 		t.Fatalf("sqlite.New: %v", err)
 	}
 	t.Cleanup(func() { s.Close() })
+	return seedMCPFixture(t, s)
+}
 
+func seedMCPFixture(t *testing.T, s store.Store) mcpFixture {
+	t.Helper()
+	ctx := t.Context()
 	authSvc, err := auth.New(ctx, config.Config{}, s)
 	if err != nil {
 		t.Fatal(err)
@@ -49,7 +55,7 @@ func newMCPFixture(t *testing.T) mcpFixture {
 	if _, err := s.UpsertOIDCUser(ctx, "seed-admin", "seed@mcp.test", "Seed"); err != nil {
 		t.Fatal(err)
 	}
-	u, err := s.UpsertOIDCUser(ctx, "mcp-"+uuid.NewString(), "mcp@test", "MCP")
+	u, err := s.UpsertOIDCUser(ctx, "mcp-"+uuid.NewString(), uuid.NewString()+"@mcp.test", "MCP")
 	if err != nil {
 		t.Fatal(err)
 	}
