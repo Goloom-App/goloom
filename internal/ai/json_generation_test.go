@@ -151,3 +151,20 @@ func TestCampaignRetriesOnInvalidJSON(t *testing.T) {
 		t.Fatalf("retry request should request JSON output")
 	}
 }
+
+func TestProviderBaseURLVersion(t *testing.T) {
+	for _, tt := range []struct{ base, want string }{
+		{"https://inference.hetzner.com/v1", "https://inference.hetzner.com/v1"},
+		{" https://proxy.example/api/v1/ ", "https://proxy.example/api/v1"},
+		{"https://proxy.example/api/", "https://proxy.example/api/v1"},
+		{"https://proxy.example", "https://proxy.example/v1"},
+	} {
+		settings := Settings{BaseURL: tt.base}
+		if got := (&openAIClient{settings: settings}).url("/v1/chat/completions"); got != tt.want+"/chat/completions" {
+			t.Errorf("OpenAI base %q produced %q", tt.base, got)
+		}
+		if got := (&anthropicClient{settings: settings}).url("/v1/messages"); got != tt.want+"/messages" {
+			t.Errorf("Anthropic base %q produced %q", tt.base, got)
+		}
+	}
+}
