@@ -371,3 +371,17 @@ func TestOAuthOriginForURL(t *testing.T) {
 		}
 	}
 }
+
+func TestInstagramOAuthState(t *testing.T) {
+	a := testOAuthAPI()
+	state := validMastodonState(time.Minute)
+	state.Provider = "instagram"
+	signed, err := a.signMastodonOAuthState(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := a.parseMastodonOAuthState(signed)
+	if err != nil || parsed != state {
+		t.Fatalf("roundtrip: %v %v", parsed, err)
+	}
+}

@@ -17,6 +17,7 @@ import (
 	"git.f4mily.net/goloom/internal/auth"
 	"git.f4mily.net/goloom/internal/config"
 	"git.f4mily.net/goloom/internal/i18n"
+	"git.f4mily.net/goloom/internal/instagrammedia"
 	"git.f4mily.net/goloom/internal/logging"
 	"git.f4mily.net/goloom/internal/mcp"
 	"git.f4mily.net/goloom/internal/provider"
@@ -119,6 +120,7 @@ func Run(ctx context.Context) error {
 
 	providers := provider.NewRegistry(
 		provider.NewBlueskyProvider(),
+		provider.NewInstagramProvider(),
 		provider.NewFriendicaProvider(),
 		provider.NewMastodonProvider(provider.MastodonRegistrationConfig{
 			AppName:       cfg.MastodonAppName,
@@ -135,6 +137,8 @@ func Run(ctx context.Context) error {
 			DefaultScopes: cfg.MastodonDefaultScopes,
 		}),
 	)
+
+	providers.InstagramMedia = instagrammedia.New(cfg.InstagramMediaBaseURL, cfg.EncryptionKey, dataStore, store.GetMediaFilePath)
 
 	// One AI service for jobs and chat, so every LLM call shares one observer
 	// and the same outbound network guard.

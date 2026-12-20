@@ -56,6 +56,8 @@ type Config struct {
 
 	MastodonAppName       string
 	MastodonRedirectURI   string
+	InstagramRedirectURI  string
+	InstagramMediaBaseURL string
 	MastodonWebsite       string
 	MastodonDefaultScopes []string
 
@@ -123,6 +125,8 @@ func Load() (Config, error) {
 
 	cfg.MastodonRedirectURI = getEnv("MASTODON_REDIRECT_URI", strings.TrimRight(cfg.PublicBaseURL, "/")+"/v1/oauth/mastodon/callback")
 
+	cfg.InstagramRedirectURI = getEnv("INSTAGRAM_REDIRECT_URI", strings.TrimRight(cfg.PublicBaseURL, "/")+"/v1/oauth/instagram/callback")
+
 	if cfg.OIDCRedirectURI == "" {
 		cfg.OIDCRedirectURI = strings.TrimRight(cfg.PublicBaseURL, "/") + "/v1/oauth/oidc/callback"
 	}
@@ -141,6 +145,10 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("ENCRYPTION_KEY cannot use the development default when APP_ENV is production")
 	}
 
+	// Public image grants must never use the known development key.
+	if cfg.EncryptionKey != devFallback {
+		cfg.InstagramMediaBaseURL = strings.TrimSpace(getEnv("INSTAGRAM_MEDIA_BASE_URL", ""))
+	}
 	if len(cfg.EncryptionKey) < 32 {
 		return Config{}, fmt.Errorf("ENCRYPTION_KEY must be at least 32 characters")
 	}

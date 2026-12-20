@@ -20,6 +20,7 @@ Models in `models.go`, patch utilities in `patch_field.go`, template vars in `te
 - `RSSFeedConfig.KnowledgeSourceIDs` and `CampaignFormat.KnowledgeSourceIDs`: nil inherits team knowledge; non-nil empty disables additional knowledge; nonempty selects exact IDs. JSON always preserves null versus []. Deleted IDs remain stored for visible repair, never automatic substitution.
 - `RSSFeedConfig.EditorialGoal` and `DesiredLength` are RSS AI-only controls. Both normalize omitted/unknown stored values to `auto`; API writes reject unsupported values.
 - `ScheduledPost.AIFallbackReason=article_fetch_failed` is a source warning after article retrieval failed while AI used feed content; it is not a template fallback.
+- Instagram captions default to 2,200 code points. Destination validation always enforces the provider ceiling.
 - Domain types: `models.go` — User, Team, Post, Account, AIJob, etc.
 - Audit actors distinguish `oidc`, `api_token` and `system`. Automation authorship and authenticated initiators live in separate safe metadata; system actors never impersonate tokens.
 - AI job provenance is server-owned: `AIJobOriginUser` jobs follow normal completion, `AIJobOriginAutomation` jobs may run RSS/recurring callbacks, and `AIJobOriginPreview` jobs retain generated results without creating posts or changing automation state.

@@ -2,10 +2,11 @@
 
 ## Purpose
 
-Self-hosted social media scheduling and automation server (Go backend, embedded React SPA) for Mastodon, Bluesky, and Friendica. This is the DOX rail: project-wide rules, the DOX framework, the TDD workflow, and the top-level Child DOX Index.
+Self-hosted social media scheduling and automation server (Go backend, embedded React SPA) for Mastodon, Bluesky, Friendica, Pixelfed and experimental Instagram feed photos. This is the DOX rail: project-wide rules, the DOX framework, the TDD workflow, and the top-level Child DOX Index.
 
 ## Local Contracts
 
+- Instagram Login uses admin-managed app credentials. Team editors and owners start authorization at `POST /v1/teams/{teamID}/accounts/oauth/instagram/start`. Callback verifies browser binding, signed team/user/instance state and current membership. Reconnect matches the same team, instance and remote account. Only a temporary image grant authorizes public `GET /v1/instagram/photo`. See [operator setup](docs/instagram.md).
 - Single Go module; server entry `cmd/server`, bootstrap `internal/app/app.go`
 - Go module requires Go 1.26.12 or newer
 - Frontend build output is embedded from `internal/webui/dist` (tracked: `index.html`, `manifest.json`, `sw.js` — tracked so a plain `go build` without a fresh frontend build still embeds the service worker)
@@ -385,7 +386,8 @@ Output: Logical commits (Conventional Commits)
 | [`internal/AGENTS.md`](internal/AGENTS.md) | Go core packages — all business logic | Package dependency graph, bootstrap sequence, shared concerns (config, logging, store interface) |
 | [`internal/auth/AGENTS.md`](internal/auth/AGENTS.md) | Auth, authorization, OIDC, feature flags | Security-critical: middleware chains, scope definitions, bootstrap token lifecycle |
 | [`internal/domain/AGENTS.md`](internal/domain/AGENTS.md) | Domain models shared across all packages | Pure data types: patch semantics, template variables |
-| [`internal/provider/AGENTS.md`](internal/provider/AGENTS.md) | Social media provider integrations | Bluesky, Friendica, Mastodon implementations per Provider interface |
+| [`internal/instagrammedia/AGENTS.md`](internal/instagrammedia/AGENTS.md) | Instagram photo delivery | Team JPEG validation and grant lifetime |
+| [`internal/provider/AGENTS.md`](internal/provider/AGENTS.md) | Social media provider integrations | Bluesky, Friendica, Mastodon, Pixelfed and Instagram implementations per Provider interface |
 | [`internal/pagefetch/AGENTS.md`](internal/pagefetch/AGENTS.md) | Public web page fetch | SSRF guard, response/time limits, GitHub raw rewrite |
 | [`internal/scheduler/AGENTS.md`](internal/scheduler/AGENTS.md) | Background job scheduler | Recurring/RSS automation, worker pool, template materialization |
 | [`internal/store/AGENTS.md`](internal/store/AGENTS.md) | Data access layer (SQLite + PostgreSQL) | Store interface (80+ methods), dual-backend schema contract |

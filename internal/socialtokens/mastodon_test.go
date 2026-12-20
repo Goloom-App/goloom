@@ -289,3 +289,39 @@ func TestEnsureMastodonFresh_HappyPath(t *testing.T) {
 		t.Errorf("got account ID %q, want %q", got.ID, acc.ID)
 	}
 }
+
+func TestInstagramExpiredRequiresReconnect(t *testing.T) {
+	expired := time.Now().Add(-time.Hour)
+	_, err := socialtokens.EnsureMastodonFresh(context.Background(), nil, nil, domain.SocialAccount{Provider: "instagram", ProviderInstanceID: "app", AccessTokenExpiresAt: &expired})
+	if err == nil {
+		t.Fatal("expired Instagram token requires reconnect")
+	}
+}
+
+type instagramRefresher struct {
+	nonRefresherProvider
+	credential string
+}
+
+func (*instagramRefresher) Name() string { return "instagram" }
+func (r *instagramRefresher) RefreshAccessToken(_ context.Context, _ domain.ProviderInstance, _, credential string) (string, string, *time.Time, error) {
+	r.credential = credential
+	expiry := time.Now().Add(60 * 24 * time.Hour)
+	return "renewed", "renewed", &expiry, nil
+}
+
+func TestInstagramRefreshUsesAccessToken(t *testing.T) {
+	s := newTestStore(t)
+	expire := time.Now().Add(2 * 24 * time.Hour)
+	account := seedMastodonAccountWithRefresh(t, s, "https://graph.instagram.com", &expire)
+	account.Provider = "instagram"
+	refreshed := &instagramRefresher{}
+	got, err := socialtokens.EnsureMastodonFresh(context.Background(), s, provider.NewRegistry(refreshed), account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := s.DecryptAccessToken(got)
+	if err != nil || token != "renewed" || refreshed.credential != "old-access" || !got.AccessTokenExpiresAt.After(expire) {
+		t.Fatal("Instagram token renewal failed")
+	}
+}

@@ -8,6 +8,7 @@ package textcount
 import (
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/rivo/uniseg"
 )
@@ -35,6 +36,8 @@ func Graphemes(s string) int {
 // Unknown providers are counted in plain grapheme clusters.
 func ProviderLength(provider, content string) int {
 	switch strings.ToLower(strings.TrimSpace(provider)) {
+	case "instagram":
+		return utf8.RuneCountInString(content)
 	case "mastodon":
 		return mastodonLength(content)
 	default:

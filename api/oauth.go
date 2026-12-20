@@ -2,6 +2,7 @@ package api
 
 import (
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -50,6 +51,7 @@ type oauthAuthorizationResponse struct {
 }
 
 type mastodonOAuthState struct {
+	BrowserBinding     string `json:"b,omitempty"`
 	Version            int    `json:"v"`
 	Provider           string `json:"p"`
 	UserID             string `json:"u"`
@@ -60,6 +62,18 @@ type mastodonOAuthState struct {
 }
 
 func (a *API) handleStartMastodonOAuth(w http.ResponseWriter, r *http.Request) {
+	a.startProviderOAuth(w, r, false)
+}
+
+func (a *API) handleStartInstagramOAuth(w http.ResponseWriter, r *http.Request) {
+	a.startProviderOAuth(w, r, true)
+}
+
+func (a *API) startProviderOAuth(w http.ResponseWriter, r *http.Request, instagram bool) {
+	redirectURI := a.config.MastodonRedirectURI
+	if instagram {
+		redirectURI = a.config.InstagramRedirectURI
+	}
 	principal, err := a.auth.CurrentPrincipal(r)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusUnauthorized)
@@ -77,8 +91,12 @@ func (a *API) handleStartMastodonOAuth(w http.ResponseWriter, r *http.Request) {
 		a.writeError(w, r, "provider_instance_id_invalid", http.StatusBadRequest)
 		return
 	}
-	if !isMastodonCompatibleOAuthProvider(instance.Provider) {
-		a.writeError(w, r, "provider_instance_must_be_mastodon", http.StatusBadRequest)
+	if (instagram && instance.Provider != "instagram") || (!instagram && !isMastodonCompatibleOAuthProvider(instance.Provider)) {
+		if instagram {
+			a.writeError(w, r, "provider_instance_id_invalid", http.StatusBadRequest)
+		} else {
+			a.writeError(w, r, "provider_instance_must_be_mastodon", http.StatusBadRequest)
+		}
 		return
 	}
 
@@ -99,7 +117,16 @@ func (a *API) handleStartMastodonOAuth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var binding string
+	var browserCookie *http.Cookie
+	if instagram {
+		var nonce [32]byte
+		rand.Read(nonce[:])
+		browserCookie = instagramBrowserCookie(base64.RawURLEncoding.EncodeToString(nonce[:]), int(mastodonOAuthStateTTL.Seconds()))
+		binding = instagramCookieDigest(browserCookie.Value)
+	}
 	state, err := a.signMastodonOAuthState(mastodonOAuthState{
+		BrowserBinding:     binding,
 		Version:            1,
 		Provider:           instance.Provider,
 		UserID:             principal.User.ID,
@@ -113,29 +140,59 @@ func (a *API) handleStartMastodonOAuth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	authorizationURL, err := connector.BuildAuthorizationURL(instance, state, a.config.MastodonRedirectURI)
+	authorizationURL, err := connector.BuildAuthorizationURL(instance, state, redirectURI)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 
+	if browserCookie != nil {
+		http.SetCookie(w, browserCookie)
+	}
 	auth.WriteJSON(w, http.StatusOK, oauthAuthorizationResponse{AuthorizationURL: authorizationURL})
 }
 
 func (a *API) handleMastodonOAuthCallback(w http.ResponseWriter, r *http.Request) {
-	if providerError := strings.TrimSpace(r.URL.Query().Get("error")); providerError != "" {
-		description := strings.TrimSpace(r.URL.Query().Get("error_description"))
-		message := providerError
-		if description != "" {
-			message = description
-		}
-		a.redirectOAuthError(w, r, strings.TrimSpace(r.URL.Query().Get("state")), message)
-		return
+	a.providerOAuthCallback(w, r, false)
+}
+
+func (a *API) handleInstagramOAuthCallback(w http.ResponseWriter, r *http.Request) {
+	a.providerOAuthCallback(w, r, true)
+}
+
+func (a *API) providerOAuthCallback(w http.ResponseWriter, r *http.Request, instagram bool) {
+	redirectURI := a.config.MastodonRedirectURI
+	if instagram {
+		redirectURI = a.config.InstagramRedirectURI
 	}
 
 	state, err := a.parseMastodonOAuthState(strings.TrimSpace(r.URL.Query().Get("state")))
 	if err != nil {
 		a.writeError(w, r, "invalid_oauth_state", http.StatusBadRequest)
+		return
+	}
+
+	if instagram != (state.Provider == "instagram") {
+		a.writeError(w, r, "invalid_oauth_state", http.StatusBadRequest)
+		return
+	}
+	if instagram {
+		cookie, err := r.Cookie(instagramBrowserCookieName)
+		if err != nil || !hmac.Equal([]byte(state.BrowserBinding), []byte(instagramCookieDigest(cookie.Value))) {
+			a.writeError(w, r, "invalid_oauth_state", http.StatusBadRequest)
+			return
+		}
+		http.SetCookie(w, instagramBrowserCookie("", -1))
+	}
+	if providerError := strings.TrimSpace(r.URL.Query().Get("error")); providerError != "" {
+		description := strings.TrimSpace(r.URL.Query().Get("error_description"))
+		message := providerError
+		if instagram {
+			message = "Instagram authorization declined"
+		} else if description != "" {
+			message = description
+		}
+		a.redirectOAuthResult(w, r, state.ReturnTo, "error", state.Provider, message)
 		return
 	}
 
@@ -160,8 +217,8 @@ func (a *API) handleMastodonOAuthCallback(w http.ResponseWriter, r *http.Request
 		a.redirectOAuthResult(w, r, state.ReturnTo, "error", state.Provider, "provider instance is no longer available")
 		return
 	}
-	if !isMastodonCompatibleOAuthProvider(instance.Provider) {
-		a.redirectOAuthResult(w, r, state.ReturnTo, "error", state.Provider, "provider instance no longer supports mastodon oauth")
+	if instance.Provider != state.Provider {
+		a.redirectOAuthResult(w, r, state.ReturnTo, "error", state.Provider, "provider instance no longer matches authorization")
 		return
 	}
 
@@ -186,7 +243,7 @@ func (a *API) handleMastodonOAuthCallback(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	accountInput, err := connector.ConnectAccountOAuthCallback(a.providerContext(r.Context()), instance, clientSecret, a.config.MastodonRedirectURI, code)
+	accountInput, err := connector.ConnectAccountOAuthCallback(a.providerContext(r.Context()), instance, clientSecret, redirectURI, code)
 	if err != nil {
 		a.redirectOAuthResult(w, r, state.ReturnTo, "error", state.Provider, err.Error())
 		return
@@ -214,6 +271,22 @@ func (a *API) handleMastodonOAuthCallback(w http.ResponseWriter, r *http.Request
 	var account domain.SocialAccount
 	err = a.auditMutation(r, func(r *http.Request) error {
 		var err error
+		if instagram {
+			accounts, err := a.store.ListTeamAccounts(r.Context(), state.TeamID)
+			if err != nil {
+				return err
+			}
+			for _, existing := range accounts {
+				if existing.Provider == state.Provider && existing.ProviderInstanceID == instance.ID && existing.RemoteAccountID == accountInput.RemoteAccountID && existing.RemoteAccountID != "" {
+					account = existing
+					if err := a.store.UpdateSocialAccountTokens(r.Context(), existing.ID, accountInput.AccessToken, accountInput.RefreshToken, accountInput.AccessTokenExpiresAt); err != nil {
+						return err
+					}
+					a.recordAudit(r, state.TeamID, "account.reconnect", "account", &account.ID, "Reconnected OAuth account", map[string]string{"provider": state.Provider})
+					return nil
+				}
+			}
+		}
 		account, err = a.store.CreateAccount(r.Context(), state.TeamID, accountInput)
 		if err != nil {
 			return err
@@ -230,13 +303,15 @@ func (a *API) handleMastodonOAuthCallback(w http.ResponseWriter, r *http.Request
 	a.redirectOAuthResult(w, r, state.ReturnTo, "success", state.Provider, message)
 }
 
-func (a *API) redirectOAuthError(w http.ResponseWriter, r *http.Request, rawState, message string) {
-	state, err := a.parseMastodonOAuthState(rawState)
-	if err != nil {
-		http.Error(w, message, http.StatusBadRequest)
-		return
-	}
-	a.redirectOAuthResult(w, r, state.ReturnTo, "error", state.Provider, message)
+const instagramBrowserCookieName = "__Host-goloom-instagram-oauth"
+
+func instagramBrowserCookie(value string, maxAge int) *http.Cookie {
+	return &http.Cookie{Name: instagramBrowserCookieName, Value: value, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: maxAge}
+}
+
+func instagramCookieDigest(value string) string {
+	sum := sha256.Sum256([]byte(value))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
 }
 
 func (a *API) redirectOAuthResult(w http.ResponseWriter, r *http.Request, returnTo, status, providerName, message string) {
@@ -338,7 +413,7 @@ func (a *API) parseMastodonOAuthState(raw string) (mastodonOAuthState, error) {
 	if state.Version != 1 {
 		return mastodonOAuthState{}, errors.New("unsupported oauth state version")
 	}
-	if !isMastodonCompatibleOAuthProvider(state.Provider) {
+	if state.Provider != "instagram" && !isMastodonCompatibleOAuthProvider(state.Provider) {
 		return mastodonOAuthState{}, errors.New("unexpected oauth provider")
 	}
 	if state.UserID == "" || state.TeamID == "" || state.ProviderInstanceID == "" || state.ReturnTo == "" {

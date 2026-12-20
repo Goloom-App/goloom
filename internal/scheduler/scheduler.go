@@ -346,6 +346,9 @@ func (s *Service) processPost(ctx context.Context, post domain.ScheduledPost) {
 			return
 		}
 
+		if result.Metadata["warning"] == "instagram_permalink_unavailable" {
+			s.logger.Warn("Instagram published without permalink", "account_id", account.ID, "post_id", post.ID)
+		}
 		if err := s.persistTargetOutcome(ctx, post, account.ID, attemptID, domain.PostStatusPosted, result.URL, "", result.Metadata, provider.ResolveRemotePostID(account.Provider, result), "post.publish_success", "success", ""); err != nil {
 			return
 		}
@@ -417,6 +420,16 @@ func (s *Service) accountHealthJob(ctx context.Context) {
 	now := time.Now().UTC()
 	for _, a := range accounts {
 		exp := a.AccessTokenExpiresAt.UTC()
+		if a.Provider == "instagram" && exp.After(now) {
+			account, err := s.store.GetAccountByID(ctx, a.ID)
+			if err == nil && account.Provider == "instagram" && account.TeamID == a.TeamID {
+				_, err = socialtokens.EnsureMastodonFresh(ctx, s.store, s.providers, account)
+			}
+			if err != nil {
+				s.logger.Warn("Instagram token renewal failed", "account_id", a.ID, "error", err)
+			}
+			continue
+		}
 		if exp.Before(now) {
 			s.logger.Warn("oauth access token expired",
 				"account_id", a.ID,
@@ -452,6 +465,9 @@ func (s *Service) accountMetricsJob(ctx context.Context) {
 	now := time.Now().UTC()
 	synced := 0
 	for _, account := range accounts {
+		if account.Provider == "instagram" {
+			continue
+		}
 		providerImpl, ok := s.providers.Get(account.Provider)
 		if !ok {
 			continue
@@ -530,6 +546,9 @@ func (s *Service) fetchMetricsJob(ctx context.Context) {
 }
 
 func (s *Service) syncOnePostTargetMetrics(ctx context.Context, row domain.PostedTargetForMetricSync, utcDay string, recordedAt string) {
+	if row.Account.Provider == "instagram" {
+		return
+	}
 	pImpl, ok := s.providers.Get(row.Account.Provider)
 	if !ok {
 		return
@@ -600,6 +619,13 @@ func (s *Service) failPost(ctx context.Context, post domain.ScheduledPost, err e
 }
 
 func (s *Service) syncMediaToProvider(ctx context.Context, teamID string, localMediaIDs []string, account domain.SocialAccount, p provider.SocialMediaProvider, auth provider.PublishAuth) ([]string, error) {
+	if account.Provider == "instagram" {
+		raw, err := s.providers.InstagramMedia.URL(ctx, teamID, localMediaIDs)
+		if err != nil {
+			return nil, err
+		}
+		return []string{raw}, nil
+	}
 	if len(localMediaIDs) == 0 {
 		return nil, nil
 	}

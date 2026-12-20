@@ -206,3 +206,14 @@ func TestLoad_AIAllowedPrivateHosts(t *testing.T) {
 		t.Fatalf("default must allow no private hosts, got %q", cfg.AIAllowedPrivateHosts)
 	}
 }
+
+func TestInstagramConfig(t *testing.T) {
+	t.Setenv("PUBLIC_BASE_URL", "https://app.example.org/")
+	t.Setenv("INSTAGRAM_REDIRECT_URI", "")
+	t.Setenv("INSTAGRAM_MEDIA_BASE_URL", "https://cdn.example.org")
+	t.Setenv("ENCRYPTION_KEY", testProductionEncryptionKey)
+	cfg, err := Load()
+	if err != nil || cfg.InstagramRedirectURI != "https://app.example.org/v1/oauth/instagram/callback" || cfg.InstagramMediaBaseURL != "https://cdn.example.org" {
+		t.Fatal("instagram configuration", err)
+	}
+}

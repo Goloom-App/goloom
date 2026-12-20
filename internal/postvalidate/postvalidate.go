@@ -29,6 +29,7 @@ type Destination struct {
 	Valid         bool
 	RequiresMedia bool
 	MissingMedia  bool
+	MediaError    string
 }
 
 // Result aggregates the per-destination validation.
@@ -56,6 +57,8 @@ func (r Result) Problems() string {
 			who = fmt.Sprintf("%s (id=%s)", d.Username, d.AccountID)
 		}
 		switch {
+		case d.MediaError != "":
+			parts = append(parts, fmt.Sprintf("%s on %s: %s", who, d.Provider, d.MediaError))
 		case d.MissingMedia:
 			parts = append(parts, fmt.Sprintf("%s on %s requires a media attachment", who, d.Provider))
 		case d.MaxChars > 0 && d.Length > d.MaxChars:
@@ -143,9 +146,14 @@ func Check(ctx context.Context, providers *provider.Registry, accounts []domain.
 		contentLen := textcount.ProviderLength(account.Provider, effectiveContent)
 		isValid := capabilities.MaxChars == 0 || contentLen <= capabilities.MaxChars
 
+		mediaError := ""
 		missingMedia := false
 		if capabilities.RequiresMedia {
 			effectiveMedia := domain.FilterMediaIDsForAccount(input.MediaIDs, input.MediaExcludeByAccount, account.ID)
+			if account.Provider == "instagram" {
+				mediaError = providers.InstagramMedia.Validate(ctx, account.TeamID, effectiveMedia)
+				isValid = isValid && mediaError == ""
+			}
 			if len(effectiveMedia) == 0 {
 				missingMedia = true
 				isValid = false
@@ -164,6 +172,7 @@ func Check(ctx context.Context, providers *provider.Registry, accounts []domain.
 			Valid:         isValid,
 			RequiresMedia: capabilities.RequiresMedia,
 			MissingMedia:  missingMedia,
+			MediaError:    mediaError,
 		})
 		if capabilities.MaxChars > 0 && (maxChars == 0 || capabilities.MaxChars < maxChars) {
 			maxChars = capabilities.MaxChars
