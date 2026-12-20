@@ -7,7 +7,7 @@ Self-hosted social media scheduling and automation server (Go backend, embedded 
 ## Local Contracts
 
 - Single Go module; server entry `cmd/server`, bootstrap `internal/app/app.go`
-- Go module requires Go 1.26.11 or newer
+- Go module requires Go 1.26.12 or newer
 - Frontend build output is embedded from `internal/webui/dist` (tracked: `index.html`, `manifest.json`, `sw.js` — tracked so a plain `go build` without a fresh frontend build still embeds the service worker)
 - Docker frontend stage installs the pnpm version from `frontend/package.json` using the GitHub release for the build architecture. Keep install and frontend build in one RUN step for Dockhand.
 - Locales: `locales/de.json` + `locales/en.json` must stay key-identical
