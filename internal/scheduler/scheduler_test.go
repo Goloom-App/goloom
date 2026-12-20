@@ -1105,7 +1105,7 @@ func TestNew_workersDefault(t *testing.T) {
 	}
 }
 
-func TestService_enqueueDuePosts_listsMarksAndEnqueues(t *testing.T) {
+func TestService_enqueueDuePosts_listsAndEnqueues(t *testing.T) {
 	st := &mockStore{
 		listDuePosts: []domain.ScheduledPost{
 			{ID: "p1", Content: "c1"},
@@ -1139,9 +1139,37 @@ func TestService_enqueueDuePosts_listError(t *testing.T) {
 	}
 }
 
-func TestService_enqueueDuePosts_markProcessingError_skipsPost(t *testing.T) {
+func TestService_enqueueDuePosts_cancelBlockedHandoff(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	st := &mockStore{
-		listDuePosts: []domain.ScheduledPost{{ID: "bad"}, {ID: "ok"}},
+		listDuePostsFn: func(context.Context, int) ([]domain.ScheduledPost, error) {
+			cancel()
+			return []domain.ScheduledPost{{ID: "waiting"}}, nil
+		},
+		markProcessingFn: func(postID string) error {
+			t.Errorf("claimed post without a ready worker: %s", postID)
+			return nil
+		},
+	}
+	svc := New(testLogger(), st, provider.NewRegistry(), time.Minute, 1, 0, 0, 0, 0, nil)
+	q := make(chan domain.ScheduledPost)
+	done := make(chan error, 1)
+	go func() { done <- svc.enqueueDuePosts(ctx, q) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("cancel handoff: %v", err)
+		}
+	case <-time.After(time.Second):
+		<-q
+		<-done
+		t.Fatal("scheduler blocked after cancellation")
+	}
+}
+
+func TestService_claimAndProcessPost_markProcessingError_skipsPost(t *testing.T) {
+	st := &mockStore{
 		markProcessingFn: func(postID string) error {
 			if postID == "bad" {
 				return errMarkFail{}
@@ -1150,18 +1178,10 @@ func TestService_enqueueDuePosts_markProcessingError_skipsPost(t *testing.T) {
 		},
 	}
 	svc := New(testLogger(), st, provider.NewRegistry(), time.Minute, 1, 0, 0, 0, 0, nil)
-	q := make(chan domain.ScheduledPost, 4)
-	if err := svc.enqueueDuePosts(context.Background(), q); err != nil {
-		t.Fatal(err)
-	}
-	close(q)
-	var ids []string
-	for p := range q {
-		ids = append(ids, p.ID)
-	}
-	// First mark fails -> skip that post; second succeeds
-	if len(ids) != 1 || ids[0] != "ok" {
-		t.Fatalf("expected only ok post, got %#v", ids)
+	svc.claimAndProcessPost(context.Background(), domain.ScheduledPost{ID: "bad"})
+	svc.claimAndProcessPost(context.Background(), domain.ScheduledPost{ID: "ok"})
+	if len(st.markPostCalls) != 1 || st.markPostCalls[0].postID != "ok" {
+		t.Fatalf("expected result only for the claimed post, got %#v", st.markPostCalls)
 	}
 }
 

@@ -81,7 +81,7 @@ func (s *Service) notifyReviewCreated(ctx context.Context, teamID string, post d
 }
 
 func (s *Service) Start(ctx context.Context) {
-	queue := make(chan domain.ScheduledPost, s.workers*2)
+	queue := make(chan domain.ScheduledPost)
 	var wg sync.WaitGroup
 
 	for i := 0; i < s.workers; i++ {
@@ -96,7 +96,7 @@ func (s *Service) Start(ctx context.Context) {
 					if !ok {
 						return
 					}
-					s.processPost(ctx, post)
+					s.claimAndProcessPost(ctx, post)
 				}
 			}
 		}()
@@ -142,8 +142,8 @@ func (s *Service) Start(ctx context.Context) {
 
 	ticker := time.NewTicker(s.pollInterval)
 	defer ticker.Stop()
-	defer close(queue)
 	defer wg.Wait()
+	defer close(queue)
 
 	for {
 		if err := s.store.DrainAuditEvents(ctx); err != nil {
@@ -188,13 +188,24 @@ func (s *Service) enqueueDuePosts(ctx context.Context, queue chan<- domain.Sched
 	}
 
 	for _, post := range posts {
-		if err := s.store.MarkPostProcessing(ctx, post.ID); err != nil {
-			s.logger.Warn("failed to mark post processing", "post_id", post.ID, "error", err)
-			continue
+		select {
+		case <-ctx.Done():
+			return nil
+		case queue <- post:
 		}
-		queue <- post
 	}
 	return nil
+}
+
+func (s *Service) claimAndProcessPost(ctx context.Context, post domain.ScheduledPost) {
+	if ctx.Err() != nil {
+		return
+	}
+	if err := s.store.MarkPostProcessing(ctx, post.ID); err != nil {
+		s.logger.Warn("failed to mark post processing", "post_id", post.ID, "error", err)
+		return
+	}
+	s.processPost(ctx, post)
 }
 
 func (s *Service) processPost(ctx context.Context, post domain.ScheduledPost) {
