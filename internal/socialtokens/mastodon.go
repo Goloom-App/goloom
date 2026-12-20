@@ -65,7 +65,7 @@ func EnsureMastodonFresh(ctx context.Context, s store.Store, providers *provider
 	if rt == "" && !instagram {
 		rt = refreshPlain
 	}
-	if err := s.UpdateSocialAccountTokens(ctx, account.ID, access, rt, exp); err != nil {
+	if err := s.UpdateSocialAccountTokens(ctx, account.ID, access, rt, exp, account.AccessTokenCiphertext); err != nil {
 		return account, err
 	}
 	return s.GetAccountByID(ctx, account.ID)

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -111,7 +112,7 @@ func (a *API) startProviderOAuth(w http.ResponseWriter, r *http.Request, instagr
 		return
 	}
 
-	returnTo, err := a.normalizeOAuthReturnURL(input.ReturnTo)
+	returnTo, err := a.providerReturnURL(input.ReturnTo, instagram)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -272,6 +273,9 @@ func (a *API) providerOAuthCallback(w http.ResponseWriter, r *http.Request, inst
 	err = a.auditMutation(r, func(r *http.Request) error {
 		var err error
 		if instagram {
+			if err := a.store.LockInstagramConnect(r.Context(), state.TeamID, state.UserID); err != nil {
+				return err
+			}
 			accounts, err := a.store.ListTeamAccounts(r.Context(), state.TeamID)
 			if err != nil {
 				return err
@@ -279,7 +283,7 @@ func (a *API) providerOAuthCallback(w http.ResponseWriter, r *http.Request, inst
 			for _, existing := range accounts {
 				if existing.Provider == state.Provider && existing.ProviderInstanceID == instance.ID && existing.RemoteAccountID == accountInput.RemoteAccountID && existing.RemoteAccountID != "" {
 					account = existing
-					if err := a.store.UpdateSocialAccountTokens(r.Context(), existing.ID, accountInput.AccessToken, accountInput.RefreshToken, accountInput.AccessTokenExpiresAt); err != nil {
+					if err := a.store.UpdateSocialAccountTokens(r.Context(), existing.ID, accountInput.AccessToken, accountInput.RefreshToken, accountInput.AccessTokenExpiresAt, ""); err != nil {
 						return err
 					}
 					a.recordAudit(r, state.TeamID, "account.reconnect", "account", &account.ID, "Reconnected OAuth account", map[string]string{"provider": state.Provider})
@@ -328,6 +332,10 @@ func (a *API) redirectOAuthResult(w http.ResponseWriter, r *http.Request, return
 }
 
 func (a *API) normalizeOAuthReturnURL(raw string) (string, error) {
+	return a.providerReturnURL(raw, false)
+}
+
+func (a *API) providerReturnURL(raw string, instagram bool) (string, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
 		trimmed = strings.TrimRight(a.config.PublicBaseURL, "/") + "/"
@@ -346,7 +354,11 @@ func (a *API) normalizeOAuthReturnURL(raw string) (string, error) {
 
 	parsed.Fragment = ""
 	origin := parsed.Scheme + "://" + parsed.Host
-	if !a.isAllowedOAuthOrigin(origin) {
+	if instagram {
+		if parsed.User != nil || (origin != oauthOriginForURL(a.config.PublicBaseURL) && !slices.Contains(a.config.InstagramReturnOrigins, origin)) {
+			return "", errors.New("return_to origin is not allowed")
+		}
+	} else if !a.isAllowedOAuthOrigin(origin) {
 		return "", errors.New("return_to origin is not allowed")
 	}
 	return parsed.String(), nil
@@ -422,7 +434,7 @@ func (a *API) parseMastodonOAuthState(raw string) (mastodonOAuthState, error) {
 	if time.Now().UTC().Unix() > state.ExpiresAtUnix {
 		return mastodonOAuthState{}, errors.New("oauth state expired")
 	}
-	if _, err := a.normalizeOAuthReturnURL(state.ReturnTo); err != nil {
+	if _, err := a.providerReturnURL(state.ReturnTo, state.Provider == "instagram"); err != nil {
 		return mastodonOAuthState{}, err
 	}
 	return state, nil

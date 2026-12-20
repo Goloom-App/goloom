@@ -325,3 +325,21 @@ func TestInstagramRefreshUsesAccessToken(t *testing.T) {
 		t.Fatal("Instagram token renewal failed")
 	}
 }
+
+func TestInstagramRenewalPreservesReconnectedToken(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	expire := time.Now().Add(48 * time.Hour)
+	stale := seedMastodonAccountWithRefresh(t, s, "https://graph.instagram.com", &expire)
+	stale.Provider = "instagram"
+	if err := s.UpdateSocialAccountTokens(ctx, stale.ID, "reconnected", "", &expire, ""); err != nil {
+		t.Fatal(err)
+	}
+	got, err := socialtokens.EnsureMastodonFresh(ctx, s, provider.NewRegistry(&instagramRefresher{}), stale)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if token, err := s.DecryptAccessToken(got); err != nil || token != "reconnected" {
+		t.Fatal("stale renewal replaced reconnect")
+	}
+}

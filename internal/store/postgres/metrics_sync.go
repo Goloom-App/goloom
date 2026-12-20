@@ -31,6 +31,7 @@ func (s *Store) ListPostedTargetsForMetricSync(ctx context.Context, notBefore ti
 		inner join scheduled_posts p on p.id = t.post_id
 		inner join social_accounts a on a.id = t.account_id
 		where t.status = 'posted'
+		  and a.provider <> 'instagram'
 		  and p.status = 'posted'
 		  and t.published_url is not null and trim(t.published_url) <> ''
 		  and (p.updated_at >= $1 or p.scheduled_at >= $1)

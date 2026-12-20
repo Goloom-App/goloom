@@ -603,7 +603,7 @@ func (m *mockStore) MarkPostTargetResult(ctx context.Context, postID, accountID 
 	return nil
 }
 
-func (m *mockStore) UpdateSocialAccountTokens(ctx context.Context, accountID string, accessToken, refreshToken string, accessExpiresAt *time.Time) error {
+func (m *mockStore) UpdateSocialAccountTokens(ctx context.Context, accountID string, accessToken, refreshToken string, accessExpiresAt *time.Time, expectedAccessCipher string) error {
 	return nil
 }
 
@@ -1698,3 +1698,5 @@ func (m *mockStore) ClaimRSSItemAttempt(ctx context.Context, teamID, feedID, ite
 func (m *mockStore) ReleaseRSSItemAttempt(ctx context.Context, teamID, feedID, itemKey string) (int, error) {
 	return 1, nil
 }
+
+func (*mockStore) LockInstagramConnect(context.Context, string, string) error { return nil }

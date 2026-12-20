@@ -6,7 +6,7 @@ Self-hosted social media scheduling and automation server (Go backend, embedded 
 
 ## Local Contracts
 
-- Instagram Login uses admin-managed app credentials. Team editors and owners start authorization at `POST /v1/teams/{teamID}/accounts/oauth/instagram/start`. Callback verifies browser binding, signed team/user/instance state and current membership. Reconnect matches the same team, instance and remote account. Only a temporary image grant authorizes public `GET /v1/instagram/photo`. See [operator setup](docs/instagram.md).
+- Instagram Login uses admin-managed app credentials. Team editors and owners start authorization at `POST /v1/teams/{teamID}/accounts/oauth/instagram/start`. Callback verifies browser binding, signed team/user/instance state and current membership. Instagram return URLs must use the public app origin or an exact entry in `INSTAGRAM_RETURN_ORIGINS`, independent of CORS. Reconnect matches the same team, instance and remote account under a transaction lock. Only a temporary image grant authorizes public `GET /v1/instagram/photo`. See [operator setup](docs/instagram.md).
 - Single Go module; server entry `cmd/server`, bootstrap `internal/app/app.go`
 - Go module requires Go 1.26.12 or newer
 - Frontend build output is embedded from `internal/webui/dist` (tracked: `index.html`, `manifest.json`, `sw.js` — tracked so a plain `go build` without a fresh frontend build still embeds the service worker)

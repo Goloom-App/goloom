@@ -450,3 +450,29 @@ func TestAutomationSourceLockAndPendingOccurrence(t *testing.T) {
 	}
 
 }
+
+func TestInstagramConnectRequiresCurrentMembership(t *testing.T) {
+	ctx := context.Background()
+	s := newTestStore(t)
+	u, err := s.UpsertOIDCUser(ctx, uuid.NewString(), uuid.NewString()+"@example.test", "Owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	team, err := s.CreateTeam(ctx, u.ID, domain.CreateTeamInput{Name: uuid.NewString()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock := func(ctx context.Context) error { return s.LockInstagramConnect(ctx, team.ID, u.ID) }
+	if err := lock(ctx); err == nil {
+		t.Fatal("lock outside transaction succeeded")
+	}
+	if err := s.WithAuditTransaction(ctx, lock); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RemoveTeamMember(ctx, team.ID, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.WithAuditTransaction(ctx, lock); err == nil {
+		t.Fatal("revoked member retained connect permission")
+	}
+}

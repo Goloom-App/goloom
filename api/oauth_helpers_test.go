@@ -385,3 +385,27 @@ func TestInstagramOAuthState(t *testing.T) {
 		t.Fatalf("roundtrip: %v %v", parsed, err)
 	}
 }
+
+func TestInstagramRejectsCORSReturnOrigins(t *testing.T) {
+	a := testOAuthAPI()
+	a.config.AllowedOrigins = []string{"*", "https://cors.example.test"}
+	a.config.InstagramReturnOrigins = []string{"*", "https://frontend.example.test"}
+	if _, err := a.providerReturnURL("https://frontend.example.test/done", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.providerReturnURL("https://cors.example.test", true); err == nil {
+		t.Fatal("CORS-only origin allowed at start")
+	}
+	for _, origin := range []string{"https://cors.example.test", "https://evil.example.test"} {
+		state := validMastodonState(time.Minute)
+		state.Provider = "instagram"
+		state.ReturnTo = origin
+		signed, err := a.signMastodonOAuthState(state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.parseMastodonOAuthState(signed); err == nil {
+			t.Fatal("CORS authorized OAuth return", origin)
+		}
+	}
+}

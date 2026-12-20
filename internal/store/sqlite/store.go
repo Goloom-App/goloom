@@ -1145,7 +1145,7 @@ func (s *Store) MarkPostTargetResult(ctx context.Context, postID, accountID stri
 	return err
 }
 
-func (s *Store) UpdateSocialAccountTokens(ctx context.Context, accountID string, accessToken, refreshToken string, accessExpiresAt *time.Time) error {
+func (s *Store) UpdateSocialAccountTokens(ctx context.Context, accountID string, accessToken, refreshToken string, accessExpiresAt *time.Time, expectedAccessCipher string) error {
 	accessCipher, err := s.encrypter.Encrypt(accessToken)
 	if err != nil {
 		return fmt.Errorf("encrypt access token: %w", err)
@@ -1162,16 +1162,16 @@ func (s *Store) UpdateSocialAccountTokens(ctx context.Context, accountID string,
 		_, err = s.db.ExecContext(ctx, `
 			update social_accounts
 			set access_token_ciphertext = ?, refresh_token_ciphertext = ?, access_token_expires_at = ?
-			where id = ?`,
-			accessCipher, refreshCipher, exp, accountID,
+			where id = ? and (? = '' or access_token_ciphertext = ?)`,
+			accessCipher, refreshCipher, exp, accountID, expectedAccessCipher, expectedAccessCipher,
 		)
 		return err
 	}
 	_, err = s.db.ExecContext(ctx, `
 		update social_accounts
 		set access_token_ciphertext = ?, access_token_expires_at = ?
-		where id = ?`,
-		accessCipher, exp, accountID,
+		where id = ? and (? = '' or access_token_ciphertext = ?)`,
+		accessCipher, exp, accountID, expectedAccessCipher, expectedAccessCipher,
 	)
 	return err
 }

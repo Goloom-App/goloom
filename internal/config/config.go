@@ -57,6 +57,7 @@ type Config struct {
 	MastodonAppName       string
 	MastodonRedirectURI   string
 	InstagramRedirectURI  string
+	InstagramReturnOrigins []string
 	InstagramMediaBaseURL string
 	MastodonWebsite       string
 	MastodonDefaultScopes []string
@@ -125,6 +126,7 @@ func Load() (Config, error) {
 
 	cfg.MastodonRedirectURI = getEnv("MASTODON_REDIRECT_URI", strings.TrimRight(cfg.PublicBaseURL, "/")+"/v1/oauth/mastodon/callback")
 
+	cfg.InstagramReturnOrigins = splitCSV(getEnv("INSTAGRAM_RETURN_ORIGINS", ""))
 	cfg.InstagramRedirectURI = getEnv("INSTAGRAM_REDIRECT_URI", strings.TrimRight(cfg.PublicBaseURL, "/")+"/v1/oauth/instagram/callback")
 
 	if cfg.OIDCRedirectURI == "" {

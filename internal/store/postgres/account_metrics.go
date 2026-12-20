@@ -18,6 +18,7 @@ func (s *Store) ListAccountsForMetricsSync(ctx context.Context, limit int) ([]do
 		       avatar_url,
 		       access_token_ciphertext, refresh_token_ciphertext, max_chars_override, access_token_expires_at, created_at
 		from social_accounts
+		where provider <> 'instagram'
 		order by created_at desc
 		limit $1`, limit)
 	if err != nil {
