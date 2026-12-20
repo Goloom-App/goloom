@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.3.5](https://github.com/Goloom-App/goloom/compare/v0.3.4...v0.3.5) (2026-12-20)
+
+
+### Bug Fixes
+
+* **ai:** avoid duplicate v1 in provider URLs ([542e606](https://github.com/Goloom-App/goloom/commit/542e606bdfeeaa5e6e5bb6e80ddfb037b56ce36d))
+* **ai:** show failed generator jobs ([542e606](https://github.com/Goloom-App/goloom/commit/542e606bdfeeaa5e6e5bb6e80ddfb037b56ce36d))
+* **api:** clear template media exclusions on patch ([542e606](https://github.com/Goloom-App/goloom/commit/542e606bdfeeaa5e6e5bb6e80ddfb037b56ce36d))
+* **deps:** patch Go and x/net ([#269](https://github.com/Goloom-App/goloom/issues/269)) ([d22a20e](https://github.com/Goloom-App/goloom/commit/d22a20eee6e0bbd68fa4fcc047524a9241680d07))
+* **deps:** update frontend non-major dependencies ([#256](https://github.com/Goloom-App/goloom/issues/256)) ([9c87a5b](https://github.com/Goloom-App/goloom/commit/9c87a5b02deef785f63f4deeddb0fe2458341b34))
+* **deps:** update module github.com/coreos/go-oidc/v3 to v3.22.0 ([#259](https://github.com/Goloom-App/goloom/issues/259)) ([49fc977](https://github.com/Goloom-App/goloom/commit/49fc9776f2da106d1b53c4314670b7d3cd059730))
+* **deps:** update module github.com/google/jsonschema-go to v0.4.4 ([#264](https://github.com/Goloom-App/goloom/issues/264)) ([e44876a](https://github.com/Goloom-App/goloom/commit/e44876a934f4679783c66efaafad522cac94ff21))
+* **deps:** update module github.com/mmcdole/gofeed to v1.7.0 ([#262](https://github.com/Goloom-App/goloom/issues/262)) ([9a0773e](https://github.com/Goloom-App/goloom/commit/9a0773e90686d211a257729617ed6dd304822093))
+* **deps:** update module github.com/mmcdole/gofeed to v2 ([#270](https://github.com/Goloom-App/goloom/issues/270)) ([883f179](https://github.com/Goloom-App/goloom/commit/883f179c17776ea347ac7cacb48a3432a2636454))
+* **deps:** update module github.com/modelcontextprotocol/go-sdk to v1.9.1 ([#263](https://github.com/Goloom-App/goloom/issues/263)) ([85252dd](https://github.com/Goloom-App/goloom/commit/85252ddbd7cf3adc9942c98493d363f2ba8ac684))
+* **deps:** update module modernc.org/sqlite to v1.64.0 ([#257](https://github.com/Goloom-App/goloom/issues/257)) ([6c79687](https://github.com/Goloom-App/goloom/commit/6c7968799532d152fd3f219e80d86aca87f2b161))
+* **scheduler:** cancel blocked post handoffs ([542e606](https://github.com/Goloom-App/goloom/commit/542e606bdfeeaa5e6e5bb6e80ddfb037b56ce36d))
+
 ## [0.3.4](https://github.com/Goloom-App/goloom/compare/v0.3.3...v0.3.4) (2026-12-03)
 
 
