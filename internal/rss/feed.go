@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"git.f4mily.net/goloom/internal/netguard"
-	"github.com/mmcdole/gofeed"
+	"github.com/mmcdole/gofeed/v2"
 )
 
 // Item is a normalized RSS/Atom feed entry.
@@ -34,7 +34,9 @@ func (p *Parser) Fetch(ctx context.Context, feedURL string) ([]Item, error) {
 	if feedURL == "" {
 		return nil, fmt.Errorf("feed url is required")
 	}
-	parsed, err := p.client.ParseURLWithContext(feedURL, ctx)
+	// Links back the deduplication key when feeds omit IDs. Keep them relative
+	// when the feed provides no base URL, as in the original parser.
+	parsed, err := gofeed.ParseURL(ctx, feedURL, gofeed.WithBaseURL(""))
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +90,7 @@ func (p *Parser) FetchWithPolicy(ctx context.Context, feedURL string, policy net
 	return items, nil
 }
 
-func mapItem(entry *gofeed.Item) Item {
+func mapItem(entry gofeed.Item) Item {
 	content := ""
 	if entry.Content != "" {
 		content = entry.Content
@@ -96,12 +98,12 @@ func mapItem(entry *gofeed.Item) Item {
 		content = entry.Description
 	}
 	published := time.Now().UTC()
-	if entry.PublishedParsed != nil {
-		published = entry.PublishedParsed.UTC()
-	} else if entry.UpdatedParsed != nil {
-		published = entry.UpdatedParsed.UTC()
+	if !entry.Published.IsZero() {
+		published = entry.Published.UTC()
+	} else if !entry.Updated.IsZero() {
+		published = entry.Updated.UTC()
 	}
-	guid := strings.TrimSpace(entry.GUID)
+	guid := strings.TrimSpace(entry.ID)
 	if guid == "" {
 		guid = strings.TrimSpace(entry.Link)
 	}
