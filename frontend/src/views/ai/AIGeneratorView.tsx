@@ -119,8 +119,9 @@ export function AIGeneratorView({ team, accounts, onEditInComposer }: AIGenerato
     }
     if (job.status === 'failed') {
       setActiveJobId(null)
-      setStatusMessage(null)
-      setError('Generierung fehlgeschlagen. Bitte AI-Einstellungen prüfen und erneut versuchen.')
+      const cancelled = job.errorMessage === 'cancelled'
+      setStatusMessage(cancelled ? 'Generierung abgebrochen' : null)
+      setError(cancelled ? null : 'Generierung fehlgeschlagen. Bitte AI-Einstellungen prüfen und erneut versuchen.')
     }
   }, [jobs, activeJobId])
 
