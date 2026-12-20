@@ -11,6 +11,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/mmcdole/gofeed v1.7.0
+	github.com/mmcdole/gofeed/v2 v2.0.1
 	github.com/modelcontextprotocol/go-sdk v1.9.0
 	github.com/rivo/uniseg v0.4.7
 	golang.org/x/oauth2 v0.38.0
