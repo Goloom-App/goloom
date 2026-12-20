@@ -36,15 +36,19 @@ func TestPostTemplates_createListUpdate(t *testing.T) {
 
 	rec := `{"kind":"weekly","weekdays":[1],"hour":9,"minute":0,"timezone":"Europe/Berlin"}`
 	createBody, _ := json.Marshal(map[string]any{
-		"title":                 "Weekly post",
-		"content":               "Hello {counter}",
-		"recurrence_json":       rec,
-		"target_account_ids":    []string{acc.ID},
-		"enabled":               true,
+		"title":              "Weekly post",
+		"content":            "Hello {counter}",
+		"recurrence_json":    rec,
+		"target_account_ids": []string{acc.ID},
+		"media_ids":          []string{"media-1"},
+		"media_exclude_by_account": map[string][]string{
+			acc.ID: {"media-1"},
+		},
+		"enabled":                  true,
 		"materialize_horizon_days": 21,
-		"announcement_enabled":  true,
-		"announcement_title":    "Soon",
-		"announcement_content":  "Event on {main_day}.{main_month}",
+		"announcement_enabled":     true,
+		"announcement_title":       "Soon",
+		"announcement_content":     "Event on {main_day}.{main_month}",
 		"announcement_days_before": 2,
 	})
 	createReq := httptest.NewRequest(http.MethodPost, "/v1/teams/"+team.ID+"/post-templates", bytes.NewReader(createBody))
@@ -99,5 +103,31 @@ func TestPostTemplates_createListUpdate(t *testing.T) {
 	}
 	if updated.Content != "Updated {counter}" || updated.MaterializeHorizonDays != 14 {
 		t.Fatalf("unexpected update: %+v", updated)
+	}
+	if excluded := updated.MediaExcludeByAccount[acc.ID]; len(excluded) != 1 || excluded[0] != "media-1" {
+		t.Fatalf("patch without media exclusions changed them: %v", updated.MediaExcludeByAccount)
+	}
+
+	clearReq := httptest.NewRequest(http.MethodPatch, patchReq.URL.Path, bytes.NewBufferString(`{"media_exclude_by_account":{}}`))
+	clearReq.SetPathValue("teamID", team.ID)
+	clearReq.SetPathValue("templateID", created.ID)
+	clearRec := httptest.NewRecorder()
+	a.handleUpdatePostTemplate(clearRec, clearReq)
+	if clearRec.Code != http.StatusOK {
+		t.Fatalf("clear media exclusions status %d: %s", clearRec.Code, clearRec.Body.String())
+	}
+	var cleared domain.PostTemplate
+	if err := json.NewDecoder(clearRec.Body).Decode(&cleared); err != nil {
+		t.Fatal(err)
+	}
+	if len(cleared.MediaExcludeByAccount) != 0 {
+		t.Fatalf("media exclusions in update response: %v", cleared.MediaExcludeByAccount)
+	}
+	stored, err := s.GetPostTemplate(ctx, team.ID, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stored.MediaExcludeByAccount) != 0 {
+		t.Fatalf("stored media exclusions: %v", stored.MediaExcludeByAccount)
 	}
 }

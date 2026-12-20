@@ -172,5 +172,5 @@ func (c *anthropicClient) url(path string) string {
 	if base == "" {
 		base = "https://api.anthropic.com"
 	}
-	return base + path
+	return strings.TrimSuffix(base, "/v1") + path
 }

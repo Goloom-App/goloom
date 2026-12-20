@@ -80,8 +80,13 @@ func (s *Service) notifyReviewCreated(ctx context.Context, teamID string, post d
 	store.AfterAuditCommit(ctx, func(cleanctx context.Context) { s.push.SendNewReview(cleanctx, team, post) })
 }
 
+type postDispatch struct {
+	post      domain.ScheduledPost
+	claimDone chan struct{}
+}
+
 func (s *Service) Start(ctx context.Context) {
-	queue := make(chan domain.ScheduledPost, s.workers*2)
+	queue := make(chan postDispatch)
 	var wg sync.WaitGroup
 
 	for i := 0; i < s.workers; i++ {
@@ -92,11 +97,11 @@ func (s *Service) Start(ctx context.Context) {
 				select {
 				case <-ctx.Done():
 					return
-				case post, ok := <-queue:
+				case dispatch, ok := <-queue:
 					if !ok {
 						return
 					}
-					s.processPost(ctx, post)
+					s.claimAndProcessPost(ctx, dispatch)
 				}
 			}
 		}()
@@ -142,8 +147,8 @@ func (s *Service) Start(ctx context.Context) {
 
 	ticker := time.NewTicker(s.pollInterval)
 	defer ticker.Stop()
-	defer close(queue)
 	defer wg.Wait()
+	defer close(queue)
 
 	for {
 		if err := s.store.DrainAuditEvents(ctx); err != nil {
@@ -181,20 +186,41 @@ func (s *Service) runAccountMetricsLoop(ctx context.Context) {
 	}
 }
 
-func (s *Service) enqueueDuePosts(ctx context.Context, queue chan<- domain.ScheduledPost) error {
+func (s *Service) enqueueDuePosts(ctx context.Context, queue chan<- postDispatch) error {
 	posts, err := s.store.ListDuePosts(ctx, s.workers*4)
 	if err != nil {
 		return err
 	}
 
 	for _, post := range posts {
-		if err := s.store.MarkPostProcessing(ctx, post.ID); err != nil {
-			s.logger.Warn("failed to mark post processing", "post_id", post.ID, "error", err)
-			continue
+		dispatch := postDispatch{post: post, claimDone: make(chan struct{})}
+		select {
+		case <-ctx.Done():
+			return nil
+		case queue <- dispatch:
 		}
-		queue <- post
+		// A later poll must not list this post before the worker records its claim.
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-dispatch.claimDone:
+		}
 	}
 	return nil
+}
+
+func (s *Service) claimAndProcessPost(ctx context.Context, dispatch postDispatch) {
+	err := ctx.Err()
+	if err == nil {
+		err = s.store.MarkPostProcessing(ctx, dispatch.post.ID)
+		if err != nil {
+			s.logger.Warn("failed to mark post processing", "post_id", dispatch.post.ID, "error", err)
+		}
+	}
+	close(dispatch.claimDone)
+	if err == nil {
+		s.processPost(ctx, dispatch.post)
+	}
 }
 
 func (s *Service) processPost(ctx context.Context, post domain.ScheduledPost) {
