@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test'
+import { colorForProvider } from '../src/mappers'
+import { e2eBootstrapToken } from './constants'
 import { signIn } from './helpers'
 
 test('start Professional Instagram authorization with selected operator app', async ({ page }) => {
@@ -20,11 +22,19 @@ test('start Professional Instagram authorization with selected operator app', as
   await expect(page).toHaveURL('https://www.instagram.com/oauth/authorize')
 })
 
-test('schedule one Instagram JPEG after destination validation', async ({ page }) => {
-  await page.route('**/v1/teams/*/accounts', route => route.fulfill({ json: { items: [{
-    id: 'ig-account', provider: 'instagram', username: 'test.creator', instance_url: 'https://graph.instagram.com',
-    auth_type: 'oauth_token', team_id: new URL(route.request().url()).pathname.split('/')[3],
-  }] } }))
+test('schedule one Instagram JPEG after destination validation', async ({ page, request: api }) => {
+  const otherTeam = await api.post('/v1/teams', {
+    headers: { Authorization: `Bearer ${e2eBootstrapToken()}` },
+    data: { name: `E2E Instagram secondary ${Date.now()}` },
+  })
+  expect(otherTeam.ok()).toBeTruthy()
+  await page.route('**/v1/teams/*/accounts', route => {
+    const teamId = new URL(route.request().url()).pathname.split('/')[3]
+    return route.fulfill({ json: { items: [{
+      id: `ig-${teamId}`, provider: 'instagram', username: 'test.creator', instance_url: 'https://graph.instagram.com',
+      auth_type: 'oauth_token', team_id: teamId,
+    }] } })
+  })
   let publicMediaConfigured = false
   await page.route('**/posts/validate', route => route.fulfill({ json: {
     valid: publicMediaConfigured,
@@ -51,8 +61,37 @@ test('schedule one Instagram JPEG after destination validation', async ({ page }
   publicMediaConfigured = true
   const created = page.waitForRequest(request => /\/teams\/[^/]+\/posts$/.test(request.url()) && request.method() === 'POST')
   await schedule.click()
-  const payload = (await created).postDataJSON()
-  expect(payload.target_accounts).toEqual(['ig-account'])
+  const request = await created
+  const teamId = new URL(request.url()).pathname.split('/')[3]
+  const payload = request.postDataJSON()
+  expect(payload.target_accounts).toEqual([`ig-${teamId}`])
   expect(payload.media_ids).toHaveLength(1)
   expect(payload.content).toBe('Photo caption')
+})
+
+test('Instagram avatar fallback follows team brand', () => {
+  expect(colorForProvider('instagram')).toBe('var(--brand-primary)')
+})
+
+test('account editor shows manual credentials only for supported providers', async ({ page }) => {
+  await page.route('**/v1/teams/*/accounts', route => {
+    const teamId = new URL(route.request().url()).pathname.split('/')[3]
+    return route.fulfill({ json: { items: ['instagram', 'mastodon'].map(provider => ({
+      id: `${provider}-${teamId}`, provider, username: `${provider}.editor`, team_id: teamId,
+      instance_url: 'https://example.org', auth_type: 'oauth_token',
+    })) } })
+  })
+  await signIn(page)
+  await page.getByRole('button', { name: 'Accounts', exact: true }).click()
+  const edit = (provider: string) => page.locator('.account-card').filter({ hasText: `${provider}.editor` })
+    .getByRole('button', { name: 'Edit', exact: true }).click()
+  const form = page.locator('.edit-account-form')
+  await edit('instagram')
+  await expect(form).toBeVisible()
+  await expect(form.getByLabel('Access token (manual)')).toHaveCount(0)
+  await expect(form.getByLabel('Refresh token (optional)')).toHaveCount(0)
+  await edit('mastodon')
+  await form.getByText('Advanced configuration').click()
+  await expect(form.getByLabel('Access token (manual)')).toBeVisible()
+  await expect(form.getByLabel('Refresh token (optional)')).toBeVisible()
 })

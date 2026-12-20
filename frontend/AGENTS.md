@@ -10,7 +10,7 @@ Own package manager (pnpm), own build pipeline (tsc + vite), own test framework 
 
 ## Local Contracts
 
-- Instagram uses an operator-configured app and browser authorization. Composer checks each Instagram destination after media exclusions and submits server validation before scheduling.
+- Instagram uses an operator-configured app and browser authorization. Its account editor hides manual access and refresh token fields. Composer checks each Instagram destination after media exclusions and submits server validation before scheduling.
 
 - Team member rows show platform-user `picture_url` from `BackendUser` and initials when absent or image load fails. Keep names/emails visible and role controls usable at mobile widths; cover picture and fallback in `e2e/team-member-pictures.spec.ts`.
 - Automation template fallbacks and RSS article-fetch failures carry optional API `ai_fallback_reason`, mapped to `PostRecord.aiFallbackReason`; PostCard and review queue share a warning badge with localized reason tooltip including optional `ai_job_id` (`PostRecord.aiJobId`). `article_fetch_failed` uses its own badge label and means AI used feed text. Ordinary posts show no warning badge. Mocked API coverage: `e2e/ai-fallback-badge.spec.ts`.

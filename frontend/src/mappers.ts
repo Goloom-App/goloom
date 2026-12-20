@@ -44,7 +44,7 @@ import type {
 export function colorForProvider(provider: ProviderName) {
   switch (provider) {
     case 'instagram':
-      return '#C13584'
+      return 'var(--brand-primary)'
     case 'bluesky':
       return '#007AFF'
     case 'friendica':
