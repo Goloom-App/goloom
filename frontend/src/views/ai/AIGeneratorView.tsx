@@ -112,8 +112,16 @@ export function AIGeneratorView({ team, accounts, onEditInComposer }: AIGenerato
   useEffect(() => {
     if (!activeJobId || !jobs) return
     const job = jobs.find((j) => j.id === activeJobId)
-    if (job?.status === 'completed' && job.type === 'voice_engine') {
+    if (job?.type !== 'voice_engine') return
+    if (job.status === 'completed') {
       setActiveJobId(null)
+      return
+    }
+    if (job.status === 'failed') {
+      setActiveJobId(null)
+      const cancelled = job.errorMessage === 'cancelled'
+      setStatusMessage(cancelled ? 'Generierung abgebrochen' : null)
+      setError(cancelled ? null : 'Generierung fehlgeschlagen. Bitte AI-Einstellungen prüfen und erneut versuchen.')
     }
   }, [jobs, activeJobId])
 

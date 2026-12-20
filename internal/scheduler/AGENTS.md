@@ -37,6 +37,8 @@ Core scheduler in `scheduler.go`, specialized job types in separate files.
 - Poll interval configurable via config
 - Worker pool size configurable
 - Instagram bypasses remote media mappings. Validate the selected team JPEG and mint a fresh URL only at execution. Never store or log the grant. Skip metrics and renew expiring Instagram credentials during account health checks.
+- Polling hands due posts directly to idle workers and stops waiting when the scheduler context is canceled. Workers claim posts immediately before processing, so unassigned posts keep their existing status during shutdown.
+- The poller waits for each worker's claim attempt to finish before continuing. The next poll reads post state after claim attempts from the previous batch.
 - Before publishing, validate the full persisted target list through `postservice.ResolveTargets` against the post team, including already-posted targets on retries. Any invalid target fails the whole post with a log and stored error before publishing any account; never treat filtered targets as success
 - Job failures logged, not fatal
 - Template materialization uses domain template variables

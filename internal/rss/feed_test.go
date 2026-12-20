@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"git.f4mily.net/goloom/internal/netguard"
 )
 
 // --- ItemKey ---
@@ -116,6 +118,47 @@ func TestNewParser_NotNil(t *testing.T) {
 }
 
 // --- Fetch ---
+
+func TestFetchPreservesRelativeLinkAsItemKey(t *testing.T) {
+	t.Parallel()
+
+	body := strings.Replace(rssFeedWithoutGUID, "https://example.com/2", "/posts/2", 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/rss+xml")
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+
+	parser := NewParser()
+	policy := netguard.NewPolicy([]string{strings.TrimPrefix(srv.URL, "http://")})
+	for _, tc := range []struct {
+		name  string
+		fetch func(context.Context, string) ([]Item, error)
+	}{
+		{name: "feed", fetch: parser.Fetch},
+		{name: "preview", fetch: func(ctx context.Context, feedURL string) ([]Item, error) {
+			return parser.FetchWithPolicy(ctx, feedURL, policy, time.Second)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := time.Now()
+			items, err := tc.fetch(t.Context(), srv.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(items) != 1 {
+				t.Fatalf("got %d items, want 1", len(items))
+			}
+			item := items[0]
+			if key := ItemKey(item); key != "/posts/2" || item.Link != key {
+				t.Errorf("item key = %q, link = %q, want /posts/2 for both", key, item.Link)
+			}
+			if item.PublishedAt.Location() != time.UTC || item.PublishedAt.Before(before) || item.PublishedAt.After(time.Now()) {
+				t.Errorf("missing feed date should fall back to current UTC time, got %v", item.PublishedAt)
+			}
+		})
+	}
+}
 
 func TestFetch_RSSWithGUID(t *testing.T) {
 	t.Parallel()

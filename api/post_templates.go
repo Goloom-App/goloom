@@ -106,6 +106,10 @@ func (a *API) handleUpdatePostTemplate(w http.ResponseWriter, r *http.Request) {
 			mediaIDs = *mids
 		}
 		input.MediaExcludeByAccount = domain.NormalizeMediaExcludeByAccount(input.MediaExcludeByAccount, mediaIDs)
+		if input.MediaExcludeByAccount == nil {
+			// A non-nil map tells the store to clear the existing exclusions.
+			input.MediaExcludeByAccount = map[string][]string{}
+		}
 	}
 	if input.TargetAccountIDs != nil {
 		tg := domain.NormalizeMediaIDs(*input.TargetAccountIDs)

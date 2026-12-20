@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"git.f4mily.net/goloom/internal/domain"
@@ -1105,7 +1106,7 @@ func TestNew_workersDefault(t *testing.T) {
 	}
 }
 
-func TestService_enqueueDuePosts_listsMarksAndEnqueues(t *testing.T) {
+func TestService_enqueueDuePosts_listsAndEnqueues(t *testing.T) {
 	st := &mockStore{
 		listDuePosts: []domain.ScheduledPost{
 			{ID: "p1", Content: "c1"},
@@ -1114,34 +1115,134 @@ func TestService_enqueueDuePosts_listsMarksAndEnqueues(t *testing.T) {
 	}
 	svc := New(testLogger(), st, provider.NewRegistry(), time.Minute, 2, 0, 0, 0, 0, nil)
 	ctx := context.Background()
-	q := make(chan domain.ScheduledPost, 4)
-	if err := svc.enqueueDuePosts(ctx, q); err != nil {
-		t.Fatal(err)
-	}
-	close(q)
+	q := make(chan postDispatch)
+	done := make(chan error, 1)
+	go func() {
+		done <- svc.enqueueDuePosts(ctx, q)
+		close(q)
+	}()
 	var ids []string
-	for p := range q {
-		ids = append(ids, p.ID)
+	for dispatch := range q {
+		ids = append(ids, dispatch.post.ID)
+		close(dispatch.claimDone)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
 	}
 	if len(ids) != 2 || ids[0] != "p1" || ids[1] != "p2" {
 		t.Fatalf("queue: %#v", ids)
 	}
 }
 
+func TestService_Start_waitsForPostClaimBeforePollingAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		claimStarted := make(chan struct{})
+		finishClaim := make(chan struct{})
+		polls := 0
+		st := &mockStore{
+			listDuePostsFn: func(context.Context, int) ([]domain.ScheduledPost, error) {
+				polls++
+				if polls == 1 {
+					return []domain.ScheduledPost{{ID: "waiting"}}, nil
+				}
+				return nil, nil
+			},
+			markProcessingFn: func(string) error {
+				close(claimStarted)
+				select {
+				case <-finishClaim:
+				case <-ctx.Done():
+				}
+				return errMarkFail{}
+			},
+		}
+		pollInterval := time.Millisecond
+		svc := New(testLogger(), st, provider.NewRegistry(), pollInterval, 1, 0, 0, 0, 0, nil)
+		go svc.Start(ctx)
+		<-claimStarted
+		time.Sleep(pollInterval)
+		synctest.Wait()
+		if polls != 1 {
+			t.Fatalf("polled %d times before the first claim finished, want 1", polls)
+		}
+		close(finishClaim)
+		synctest.Wait()
+		if polls != 2 {
+			t.Fatalf("polled %d times after the claim finished, want 2", polls)
+		}
+	})
+}
+
 func TestService_enqueueDuePosts_listError(t *testing.T) {
 	want := context.Canceled
 	st := &mockStore{listDueErr: want}
 	svc := New(testLogger(), st, provider.NewRegistry(), time.Minute, 1, 0, 0, 0, 0, nil)
-	q := make(chan domain.ScheduledPost, 1)
+	q := make(chan postDispatch, 1)
 	err := svc.enqueueDuePosts(context.Background(), q)
 	if err != want {
 		t.Fatalf("err: %v", err)
 	}
 }
 
-func TestService_enqueueDuePosts_markProcessingError_skipsPost(t *testing.T) {
+func TestService_enqueueDuePosts_cancelBlockedHandoff(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	st := &mockStore{
-		listDuePosts: []domain.ScheduledPost{{ID: "bad"}, {ID: "ok"}},
+		listDuePostsFn: func(context.Context, int) ([]domain.ScheduledPost, error) {
+			cancel()
+			return []domain.ScheduledPost{{ID: "waiting"}}, nil
+		},
+		markProcessingFn: func(postID string) error {
+			t.Errorf("claimed post without a ready worker: %s", postID)
+			return nil
+		},
+	}
+	svc := New(testLogger(), st, provider.NewRegistry(), time.Minute, 1, 0, 0, 0, 0, nil)
+	q := make(chan postDispatch)
+	done := make(chan error, 1)
+	go func() { done <- svc.enqueueDuePosts(ctx, q) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("cancel handoff: %v", err)
+		}
+	case <-time.After(time.Second):
+		dispatch := <-q
+		close(dispatch.claimDone)
+		<-done
+		t.Fatal("scheduler blocked after cancellation")
+	}
+}
+
+func TestService_enqueueDuePosts_cancelWhileAwaitingClaim(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		st := &mockStore{listDuePosts: []domain.ScheduledPost{{ID: "waiting"}}}
+		svc := New(testLogger(), st, provider.NewRegistry(), time.Minute, 1, 0, 0, 0, 0, nil)
+		q := make(chan postDispatch)
+		done := make(chan error, 1)
+		go func() { done <- svc.enqueueDuePosts(ctx, q) }()
+		dispatch := <-q
+		defer close(dispatch.claimDone)
+		synctest.Wait()
+		cancel()
+		synctest.Wait()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("cancel claim wait: %v", err)
+			}
+		default:
+			t.Fatal("scheduler still waiting for the worker after cancellation")
+		}
+	})
+}
+
+func TestService_claimAndProcessPost_markProcessingError_skipsPost(t *testing.T) {
+	st := &mockStore{
 		markProcessingFn: func(postID string) error {
 			if postID == "bad" {
 				return errMarkFail{}
@@ -1150,18 +1251,10 @@ func TestService_enqueueDuePosts_markProcessingError_skipsPost(t *testing.T) {
 		},
 	}
 	svc := New(testLogger(), st, provider.NewRegistry(), time.Minute, 1, 0, 0, 0, 0, nil)
-	q := make(chan domain.ScheduledPost, 4)
-	if err := svc.enqueueDuePosts(context.Background(), q); err != nil {
-		t.Fatal(err)
-	}
-	close(q)
-	var ids []string
-	for p := range q {
-		ids = append(ids, p.ID)
-	}
-	// First mark fails -> skip that post; second succeeds
-	if len(ids) != 1 || ids[0] != "ok" {
-		t.Fatalf("expected only ok post, got %#v", ids)
+	svc.claimAndProcessPost(context.Background(), postDispatch{post: domain.ScheduledPost{ID: "bad"}, claimDone: make(chan struct{})})
+	svc.claimAndProcessPost(context.Background(), postDispatch{post: domain.ScheduledPost{ID: "ok"}, claimDone: make(chan struct{})})
+	if len(st.markPostCalls) != 1 || st.markPostCalls[0].postID != "ok" {
+		t.Fatalf("expected result only for the claimed post, got %#v", st.markPostCalls)
 	}
 }
 
