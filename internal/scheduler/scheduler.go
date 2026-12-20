@@ -256,6 +256,7 @@ func (s *Service) processPost(ctx context.Context, post domain.ScheduledPost) {
 	}
 
 	var firstErr error
+	unresolved := false
 	for _, account := range accounts {
 		attemptID := uuid.NewString()
 		claimed := false
@@ -274,7 +275,8 @@ func (s *Service) processPost(ctx context.Context, post domain.ScheduledPost) {
 		}
 		if !claimed {
 			s.logger.Warn("publication outcome unresolved; reconciliation required", "post_id", post.ID, "account_id", account.ID)
-			return
+			unresolved = true
+			continue
 		}
 
 		providerImpl, ok := s.providers.Get(account.Provider)
@@ -369,7 +371,8 @@ func (s *Service) processPost(ctx context.Context, post domain.ScheduledPost) {
 			}
 			_ = s.persistTargetOutcome(ctx, post, account.ID, attemptID, domain.PostStatusProcessing, "", "publication_outcome_unknown", nil, "", "post.publish_uncertain", "uncertain", "provider_outcome_unknown")
 			s.logger.Warn("provider publication outcome unknown; reconciliation required", "post_id", post.ID, "account_id", account.ID)
-			return
+			unresolved = true
+			continue
 		}
 
 		if result.Metadata["warning"] == "instagram_permalink_unavailable" {
@@ -397,6 +400,10 @@ func (s *Service) processPost(ctx context.Context, post domain.ScheduledPost) {
 		return
 	}
 
+	// Leave the post processing until all uncertain targets are reconciled.
+	if unresolved {
+		return
+	}
 	resultCtx, cancelResult := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancelResult()
 	if err := s.store.MarkPostResult(resultCtx, post.ID, post.AttemptCount+1, domain.PostStatusPosted, "", nil); err != nil {

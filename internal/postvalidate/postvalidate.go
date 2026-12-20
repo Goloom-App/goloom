@@ -151,7 +151,11 @@ func Check(ctx context.Context, providers *provider.Registry, accounts []domain.
 		if capabilities.RequiresMedia {
 			effectiveMedia := domain.FilterMediaIDsForAccount(input.MediaIDs, input.MediaExcludeByAccount, account.ID)
 			if account.Provider == "instagram" {
-				mediaError = providers.InstagramMedia.Validate(ctx, account.TeamID, effectiveMedia)
+				if !provider.InstagramVisibilitySupported(input.Visibility) {
+					mediaError = "instagram_visibility_unsupported"
+				} else {
+					mediaError = providers.InstagramMedia.Validate(ctx, account.TeamID, effectiveMedia)
+				}
 				isValid = isValid && mediaError == ""
 			}
 			if len(effectiveMedia) == 0 {

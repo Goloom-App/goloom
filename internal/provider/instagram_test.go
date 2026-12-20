@@ -183,3 +183,18 @@ func TestInstagramIdentityFormats(t *testing.T) {
 		}
 	}
 }
+
+func TestInstagramRejectsRestrictedVisibilityBeforeNetwork(t *testing.T) {
+	p := NewInstagramProvider()
+	p.client.Transport = instagramTransport(func(*http.Request) (*http.Response, error) {
+		t.Fatal("restricted post reached Meta")
+		return nil, nil
+	})
+	for _, v := range []string{"private", "direct", "unlisted", "unknown"} {
+		_, err := p.Publish(t.Context(), domain.SocialAccount{RemoteAccountID: "1"}, PublishAuth{AccessToken: "secret"}, PublishRequest{Visibility: v, MediaIDs: []string{"https://example.org/photo"}})
+		var rejected *PublicationRejectedError
+		if !errors.As(err, &rejected) || !strings.Contains(err.Error(), "visibility") {
+			t.Fatal(v, err)
+		}
+	}
+}

@@ -15,7 +15,7 @@ Single Go module (`go.mod` at root). Packages follow standard Go conventions.
 - Store interface: `store/store.go` (80+ methods, the persistence contract)
 - Audit persistence: local mutations and events share `WithAuditTransaction`; publication outcomes use a durable audit outbox. Deferred jobs/push use `store.AfterAuditCommit` with its transaction-free context. AI completion claims its terminal transition and commits status, generated posts and audit atomically.
 - Auth middleware: `auth/auth.go`
-- Instagram media delivery (`instagrammedia`) validates the effective team JPEG per destination and requires `INSTAGRAM_MEDIA_BASE_URL` plus a private encryption key. Only the scheduler issues ten-minute grants. REST exposes failures as destination `media_error`.
+- Instagram media delivery (`instagrammedia`) validates the effective team JPEG per destination and requires `INSTAGRAM_MEDIA_BASE_URL` plus a private encryption key. Only the scheduler issues ten-minute grants. REST exposes photo, configuration and unsupported Instagram visibility failures as destination `media_error`.
 - Config: `config/config.go`
 - OpenAI and Anthropic base URLs accept an optional trailing `/v1` after any proxy prefix. Requests include that version segment once.
 - AI context: `aicontext.Build(ctx, store, teamID, opts)` is the only place that composes `domain.AIContext` from store primitives (never in a store backend); callers pick parts via `aicontext.Full()` / `aicontext.Chat()` / `Options{}`. Output is always well-formed: slices non-nil, `Profile` nil (no error) when the team has no brand profile — prompt code must fall back to defaults. Posts carry `TargetAccounts` in both backends

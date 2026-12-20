@@ -154,9 +154,17 @@ func (*InstagramProvider) GetAccountMetrics(context.Context, domain.SocialAccoun
 	return nil, errors.New("Instagram metrics unsupported")
 }
 
+// Instagram feed photos cannot enforce a restricted audience.
+func InstagramVisibilitySupported(visibility string) bool {
+	return visibility == "" || visibility == domain.PostVisibilityPublic
+}
+
 func (p *InstagramProvider) Publish(ctx context.Context, a domain.SocialAccount, auth PublishAuth, r PublishRequest) (PublishResult, error) {
 	var result PublishResult
 	reject := func(err error) (PublishResult, error) { return result, &PublicationRejectedError{Err: err} }
+	if !InstagramVisibilitySupported(r.Visibility) {
+		return reject(errors.New("instagram_visibility_unsupported"))
+	}
 	if !instagramID.MatchString(a.RemoteAccountID) || auth.AccessToken == "" || len(r.MediaIDs) != 1 || utf8.RuneCountInString(r.Content) > 2200 {
 		return reject(errors.New("invalid Instagram account, photo or caption"))
 	}

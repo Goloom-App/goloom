@@ -14,7 +14,7 @@ Provider interface in `provider.go`, registry pattern. Individual implementation
 - Registry: `provider.go` — provider registration and lookup
 - Bluesky: `bluesky.go` + `bluesky_*.go` files
 - Friendica: `friendica.go`
-- Instagram uses Instagram Login with fixed Meta endpoints, long-lived Professional account tokens, and one temporary HTTPS JPEG URL per feed post. Quota and container readiness precede publication. A successful media ID survives permalink lookup failure with metadata warning `instagram_permalink_unavailable`.
+- Instagram uses Instagram Login with fixed Meta endpoints, long-lived Professional account tokens, and one temporary HTTPS JPEG URL per feed post. Only public visibility is supported. Reject restricted audiences before any Meta request. Quota and container readiness precede publication. A successful media ID survives permalink lookup failure with metadata warning `instagram_permalink_unavailable`.
 - Mastodon: `mastodon.go` + `mastodon_*.go` files
 - Shared utilities: `utils.go`, `instance_host.go`, `remote_post_id.go`
 - Metrics: `metrics_url.go`, provider-specific metrics files

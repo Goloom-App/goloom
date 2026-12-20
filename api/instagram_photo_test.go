@@ -65,6 +65,11 @@ func TestInstagramCrossPostAndPhotoAccess(t *testing.T) {
 	submit(422, "instagram_public_media_required")
 	reg.InstagramMedia = instagrammedia.New("https://cdn.example.org", strings.Repeat("x", 32), s, func(string, string) (string, error) { return path, nil })
 	submit(201, "scheduled")
+	for _, visibility := range []string{"private", "direct", "unlisted"} {
+		in.Visibility = visibility
+		submit(422, "instagram_visibility_unsupported")
+	}
+	in.Visibility = "public"
 	in.MediaExcludeByAccount = nil
 	submit(422, "instagram_photo_required")
 	raw, err := reg.InstagramMedia.URL(ctx, team, []string{item.ID})

@@ -93,3 +93,14 @@ func TestInstagramTarget(t *testing.T) {
 		})
 	}
 }
+
+func TestUncertainTargetDoesNotBlockLaterTargets(t *testing.T) {
+	first := &fakeProvider{name: "first", publishErr: errPub{}}
+	second := &fakeProvider{name: "second", publishRes: provider.PublishResult{RemoteID: "123"}}
+	st := &mockStore{loadTargets: []domain.SocialAccount{{ID: "a", Provider: "first"}, {ID: "b", Provider: "second"}}}
+	svc := New(testLogger(), st, provider.NewRegistry(first, second), time.Minute, 1, 0, 0, 0, 0, nil)
+	svc.processPost(t.Context(), domain.ScheduledPost{ID: "post", TeamID: "team", Content: "hello"})
+	if len(first.published) != 1 || len(second.published) != 1 || len(st.markPostCalls) != 0 || len(st.markTargetCalls) != 2 || st.markTargetCalls[0].status != domain.PostStatusProcessing || st.markTargetCalls[1].status != domain.PostStatusPosted {
+		t.Fatalf("targets %+v post %+v", st.markTargetCalls, st.markPostCalls)
+	}
+}
