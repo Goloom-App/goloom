@@ -56,3 +56,7 @@ test.describe('providerPostLength for other platforms', () => {
     expect(providerPostLength('', 'hello 🎉')).toBe(7)
   })
 })
+
+test('Instagram counts caption code points', () => {
+  expect(providerPostLength('instagram', '🇩🇪')).toBe(2)
+})

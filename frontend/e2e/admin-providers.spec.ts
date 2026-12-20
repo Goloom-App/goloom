@@ -29,6 +29,10 @@ test('admin providers tab adapts to the selected provider', async ({ page }) => 
 
   await page.screenshot({ path: 'test-results/admin-providers-mastodon.png' })
 
+  await providerSelect.selectOption('instagram')
+  await expect(page.getByLabel('Client ID')).toBeVisible()
+  await expect(page.getByLabel('Client secret')).toBeVisible()
+
   // Bluesky uses per-user app passwords → no OAuth note, no client-id field.
   await providerSelect.selectOption('bluesky')
   await expect(callout).toHaveCount(0)

@@ -14,6 +14,7 @@ import { ComposerPreviews } from './ComposerPreviews'
 import {
   bodyForAccountLimit,
   effectiveBody,
+  effectiveMediaForAccount,
   accountContentOverrideForSave,
   isAnyTargetAccountOverCharLimit,
   accountsMissingRequiredMedia,
@@ -150,7 +151,7 @@ export function PostComposer({
   // shared tab (mixed destinations have no single counting rule).
   const bodyLen = useMemo(() => {
     const body = effectiveBody(draft, activeTab === 'default' ? null : activeTab)
-    const acc = activeTab === 'default' ? undefined : selectedAccounts.find((a) => a.id === activeTab)
+    const acc = activeTab === 'default' ? (selectedAccounts.length === 1 ? selectedAccounts[0] : undefined) : selectedAccounts.find((a) => a.id === activeTab)
     return acc ? providerPostLength(acc.provider, body) : graphemeLength(body)
   }, [draft, activeTab, selectedAccounts])
 
@@ -193,6 +194,19 @@ export function PostComposer({
     () => accountsMissingRequiredMedia(draft, teamAccounts),
     [draft, teamAccounts],
   )
+
+  const invalidInstagramPhoto = selectedAccounts.some((account) => {
+    if (account.provider !== 'instagram') return false
+    const ids = effectiveMediaForAccount(draft, account.id)
+    if (ids.length !== 1) return true
+    const photo = libraryItems.find((item) => item.id === ids[0])
+    // Newly uploaded media may not be in the library snapshot. Submit validation
+    // checks the stored image before scheduling.
+    if (!photo) return false
+    const ratio = photo.width && photo.height ? photo.width / photo.height : undefined
+    return photo.mime_type !== 'image/jpeg' || photo.size_bytes > 8 * 1024 * 1024 ||
+      (ratio !== undefined && (ratio < 4 / 5 || ratio > 1.91))
+  })
 
   const accountLimitStatus = useMemo(() => {
     const status: Record<string, { len: number; max: number; over: boolean }> = {}
@@ -263,7 +277,9 @@ export function PostComposer({
       }
       const val = await api!.validatePost(teamId!, payload)
       if (!val.valid) {
-        setSubmitError(t('composer.validationFailed'))
+        const mediaError = val.destinations.find((dest) => dest.media_error)?.media_error
+        setSubmitError(mediaError === 'instagram_photo_required' || mediaError === 'instagram_public_media_required'
+          ? t(`composer.${mediaError}`) : t('composer.validationFailed'))
         return
       }
       // When saving/scheduling, we always want to move out of draft
@@ -598,6 +614,7 @@ export function PostComposer({
             />
           ) : null}
 
+          {selectedAccounts.some((account) => account.provider === 'instagram') && <p className="hint">{t('composer.instagram_photo_required')}</p>}
           {missingMediaAccounts.length > 0 ? (
             <p className="hint composer-requires-media-hint">
               {t('composer.requiresMediaHint', {
@@ -633,7 +650,7 @@ export function PostComposer({
             <button
               type="button"
               className="button button--primary"
-              disabled={syncing || draft.targetAccountIds.length === 0 || overAnyLimit || missingMediaAccounts.length > 0}
+              disabled={syncing || draft.targetAccountIds.length === 0 || overAnyLimit || invalidInstagramPhoto || missingMediaAccounts.length > 0}
               onClick={() => void onSaveInternal()}
             >
               <Icon name="calendar" className="inline-icon" />

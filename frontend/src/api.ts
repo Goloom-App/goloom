@@ -945,8 +945,8 @@ export function createApiClient(options: ApiClientOptions) {
         body: JSON.stringify(payload),
       })
     },
-    startMastodonOAuth(teamID: string, payload: { provider_instance_id: string; return_to: string }) {
-      return request<BackendOAuthAuthorization>(options, `/v1/teams/${teamID}/accounts/oauth/mastodon/start`, {
+    startAccountOAuth(teamID: string, provider: 'mastodon' | 'instagram', payload: { provider_instance_id: string; return_to: string }) {
+      return request<BackendOAuthAuthorization>(options, `/v1/teams/${teamID}/accounts/oauth/${provider}/start`, {
         method: 'POST',
         headers: buildHeaders(options.token),
         body: JSON.stringify(payload),
@@ -1429,6 +1429,7 @@ export function createApiClient(options: ApiClientOptions) {
           provider: string
           max_chars: number
           length: number
+          media_error?: string
           valid: boolean
         }>
       }>(options, `/v1/teams/${teamID}/posts/validate`, {

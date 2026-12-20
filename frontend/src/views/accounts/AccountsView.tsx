@@ -2,6 +2,7 @@ import { useState, type Dispatch, type SetStateAction } from 'react'
 import { format, formatDistanceToNow, isValid, parseISO } from 'date-fns'
 import { useTranslation } from 'react-i18next'
 
+import { accountConnectionStatus } from '../../mappers'
 import { Icon } from '../../icons'
 import { DestinationAvatar } from '../../components/post/DestinationAvatar'
 import type { AccountRecord, ProviderInstanceRecord, ProviderName, TeamRecord } from '../../types'
@@ -30,7 +31,7 @@ export function AccountsView({
   instancesForAccountConnect,
   onDeleteTeamAccount,
   onConnectSocialAccount,
-  onMastodonOAuthConnect,
+  onAccountOAuthConnect,
   onUpdateTeamAccount,
   editingAccountId,
   setEditingAccountId,
@@ -44,7 +45,7 @@ export function AccountsView({
   instancesForAccountConnect: ProviderInstanceRecord[]
   onDeleteTeamAccount: (accountId: string) => void | Promise<void>
   onConnectSocialAccount: () => void | Promise<void>
-  onMastodonOAuthConnect: () => void | Promise<void>
+  onAccountOAuthConnect: () => void | Promise<void>
   onUpdateTeamAccount: (accountId: string, payload: {
     name?: string
     max_chars_override?: number
@@ -127,7 +128,7 @@ export function AccountsView({
         <span className="hint" style={{ display: 'block' }}>@{editingAccount.username} · {editingAccount.instance}</span>
       </div>
 
-      <details className="advanced-config" open={false}>
+      {editingAccount.provider !== 'instagram' && <details className="advanced-config" open={false}>
         <summary className="advanced-config__summary">{t('admin.advancedConfig')}</summary>
         <p className="hint mt-1">{t('accounts.rotateCredentialsHint')}</p>
         <div className="stack stack--sm" style={{ marginTop: '0.5rem' }}>
@@ -151,7 +152,7 @@ export function AccountsView({
             />
           </label>
         </div>
-      </details>
+      </details>}
 
       <div className="inline-cluster">
         <button type="button" className="button button--primary" onClick={saveEdit} disabled={syncing}>
@@ -184,6 +185,8 @@ export function AccountsView({
                         <div className="account-card__title-row">
                           <strong>{account.name}</strong>
                           <span className="account-card__provider">{account.provider}</span>
+                          {account.provider === 'instagram' && accountConnectionStatus(account) === 'reauth'
+                            && <span className="status-pill status-pill--needs_reauth">{t('accounts.instagramReconnect')}</span>}
                           {isEditing ? <span className="admin-pill admin-pill--accent">{t('accounts.editing')}</span> : null}
                         </div>
                         <div className="hint">
@@ -253,6 +256,7 @@ export function AccountsView({
                     }}
                   >
                     <option value="mastodon">{t('accounts.providerMastodon')}</option>
+                    <option value="instagram">Instagram</option>
                     <option value="pixelfed">{t('accounts.providerPixelfed')}</option>
                     <option value="friendica">{t('accounts.providerFriendica')}</option>
                     <option value="bluesky">{t('accounts.providerBluesky')}</option>
@@ -266,7 +270,7 @@ export function AccountsView({
                       value={accountDraft.providerInstanceId}
                       onChange={(event) => setAccountDraft((c) => ({ ...c, providerInstanceId: event.target.value }))}
                     >
-                      <option value="">{t('accounts.customUrlOption')}</option>
+                      <option value="">{accountDraft.provider === 'instagram' ? t('accounts.selectInstagramApp') : t('accounts.customUrlOption')}</option>
                       {instancesForAccountConnect.map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.name} ({p.instanceUrl})
@@ -278,7 +282,7 @@ export function AccountsView({
                   <p className="hint">{t('accounts.noInstanceRegistered', { provider: accountDraft.provider })}</p>
                 )}
 
-                {!accountDraft.providerInstanceId.trim() ? (
+                {accountDraft.provider !== 'instagram' && !accountDraft.providerInstanceId.trim() ? (
                   <label className="field">
                     <span>{accountDraft.provider === 'bluesky' ? t('accounts.pdsUrlOptional') : t('accounts.instanceBaseUrl')}</span>
                     <input
@@ -289,13 +293,18 @@ export function AccountsView({
                   </label>
                 ) : null}
 
+                {accountDraft.provider === 'instagram' && (
+                  <button type="button" className="button button--primary" disabled={syncing || !accountDraft.providerInstanceId} onClick={() => void onAccountOAuthConnect()}>
+                    {t('accounts.authorizeInBrowser')}
+                  </button>
+                )}
                 {accountDraft.provider === 'mastodon' || accountDraft.provider === 'pixelfed' ? (
                   <>
                     <div className="flex-row--wrap" style={{ marginTop: '0.5rem' }}>
                       <button
                         type="button"
                         className="button button--primary"
-                        onClick={() => void onMastodonOAuthConnect()}
+                        onClick={() => void onAccountOAuthConnect()}
                         disabled={syncing || !accountDraft.providerInstanceId.trim()}
                       >
                         {t('accounts.authorizeInBrowser')}
