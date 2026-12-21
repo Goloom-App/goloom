@@ -158,3 +158,22 @@ func (s *Store) LockAutomationSource(ctx context.Context, kind, id string) error
 	}
 	return nil
 }
+
+func (s *Store) LockInstagramConnect(ctx context.Context, teamID, userID string) error {
+	if _, ok := ctx.Value(sqliteTxKey{s.db}).(*sql.Tx); !ok {
+		return fmt.Errorf("Instagram connect requires transaction")
+	}
+	// Acquire the writer lock before checking membership or looking up the account.
+	result, err := s.db.ExecContext(ctx, "update team_memberships set role=role where team_id=? and user_id=? and role in ('owner','editor')", teamID, userID)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return domain.ErrNotFound
+	}
+	return nil
+}

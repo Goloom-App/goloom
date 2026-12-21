@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"git.f4mily.net/goloom/internal/domain"
+	"git.f4mily.net/goloom/internal/instagrammedia"
 )
 
 // Capabilities describes what a connected account can do on a provider.
@@ -138,7 +139,8 @@ type SocialMediaProvider interface {
 
 // Registry resolves a provider implementation by canonical name.
 type Registry struct {
-	providers map[string]SocialMediaProvider
+	InstagramMedia *instagrammedia.Delivery
+	providers      map[string]SocialMediaProvider
 }
 
 // NewRegistry builds a registry from the given provider implementations.

@@ -43,6 +43,8 @@ import type {
 
 export function colorForProvider(provider: ProviderName) {
   switch (provider) {
+    case 'instagram':
+      return 'var(--brand-primary)'
     case 'bluesky':
       return '#007AFF'
     case 'friendica':
@@ -56,13 +58,15 @@ export function colorForProvider(provider: ProviderName) {
 
 /** Providers that reject text-only posts and require at least one media attachment. */
 export function providerRequiresMedia(provider: ProviderName) {
-  return provider === 'pixelfed'
+  return provider === 'pixelfed' || provider === 'instagram'
 }
 
 export function maxCharsForProvider(provider: ProviderName) {
   switch (provider) {
     case 'bluesky':
       return 300
+    case 'instagram':
+      return 2200
     case 'friendica':
       return 5000
     case 'mastodon':

@@ -12,14 +12,21 @@ func (s *Store) ListOAuthAccountsWithAccessTokenExpiringBefore(ctx context.Conte
 		limit = 500
 	}
 	rows, err := s.pool.Query(ctx, `
-		select id, team_id, provider, username, access_token_expires_at
-		from social_accounts
-		where auth_type = 'oauth_token'
-		  and access_token_expires_at is not null
-		  and access_token_expires_at < $1
-		order by access_token_expires_at asc
-		limit $2`,
-		before.UTC(), limit,
+		with expiring as (
+		    select id, team_id, provider, username, access_token_expires_at
+		    from social_accounts
+		    where auth_type = 'oauth_token'
+		      and access_token_expires_at is not null
+		      and access_token_expires_at < $1
+		), renewals as (
+		    select * from expiring where provider = 'instagram' and access_token_expires_at > $3
+		    order by access_token_expires_at, id limit $2
+		), warnings as (
+		    select * from expiring where not (provider = 'instagram' and access_token_expires_at > $3)
+		    order by access_token_expires_at, id limit $2
+		)
+		select * from renewals union all select * from warnings`,
+		before.UTC(), limit, time.Now().UTC(),
 	)
 	if err != nil {
 		return nil, err

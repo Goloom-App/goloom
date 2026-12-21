@@ -236,6 +236,10 @@ which GitHub serves at the root URL
 
 ## Provider Support
 
+### Instagram (experimental)
+
+[Configure Instagram Login and public JPEG delivery](docs/instagram.md) to schedule a single photo for a Business or Creator account. Live verification is pending.
+
 ### Mastodon
 
 - OAuth account connection

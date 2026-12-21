@@ -1398,7 +1398,7 @@ func (s *Store) DecryptProviderInstanceClientSecret(instance domain.ProviderInst
 	return s.encrypter.Decrypt(instance.ClientSecretCiphertext)
 }
 
-func (s *Store) UpdateSocialAccountTokens(ctx context.Context, accountID string, accessToken, refreshToken string, accessExpiresAt *time.Time) error {
+func (s *Store) UpdateSocialAccountTokens(ctx context.Context, accountID string, accessToken, refreshToken string, accessExpiresAt *time.Time, expectedAccessCipher string) error {
 	accessCipher, err := s.encrypter.Encrypt(accessToken)
 	if err != nil {
 		return fmt.Errorf("encrypt access token: %w", err)
@@ -1411,16 +1411,16 @@ func (s *Store) UpdateSocialAccountTokens(ctx context.Context, accountID string,
 		_, err = s.pool.Exec(ctx, `
 			update social_accounts
 			set access_token_ciphertext = $1, refresh_token_ciphertext = $2, access_token_expires_at = $3
-			where id = $4`,
-			accessCipher, refreshCipher, accessExpiresAt, accountID,
+			where id = $4 and ($5::text = '' or access_token_ciphertext = $5)`,
+			accessCipher, refreshCipher, accessExpiresAt, accountID, expectedAccessCipher,
 		)
 		return err
 	}
 	_, err = s.pool.Exec(ctx, `
 		update social_accounts
 		set access_token_ciphertext = $1, access_token_expires_at = $2
-		where id = $3`,
-		accessCipher, accessExpiresAt, accountID,
+		where id = $3 and ($4::text = '' or access_token_ciphertext = $4)`,
+		accessCipher, accessExpiresAt, accountID, expectedAccessCipher,
 	)
 	return err
 }

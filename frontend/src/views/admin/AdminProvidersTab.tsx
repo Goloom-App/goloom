@@ -17,6 +17,8 @@ function providerUsesOAuthApp(provider: ProviderName): boolean {
 
 function instanceUrlPlaceholder(provider: ProviderName): string {
   switch (provider) {
+    case 'instagram':
+      return 'https://graph.instagram.com'
     case 'mastodon':
       return 'https://mastodon.social'
     case 'pixelfed':
@@ -114,14 +116,17 @@ export function AdminProvidersTab({
                 value={adminProviderDraft.provider}
                 onChange={(event) => {
                   const p = event.target.value as ProviderName
+                  if (p === 'instagram') setShowAdminProviderAdvanced(true)
                   setAdminProviderDraft((current) => ({
                     ...current,
                     provider: p,
-                    instanceUrl: p === 'bluesky' ? 'https://bsky.social' : current.instanceUrl,
+                    scopes: p === 'instagram' ? 'instagram_business_basic,instagram_business_content_publish' : defaultAdminProviderDraft().scopes,
+                    instanceUrl: p === 'bluesky' ? 'https://bsky.social' : p === 'instagram' ? 'https://graph.instagram.com' : current.instanceUrl,
                   }))
                 }}
               >
                 <option value="mastodon">{t('accounts.providerMastodon')}</option>
+                <option value="instagram">Instagram</option>
                 <option value="pixelfed">{t('accounts.providerPixelfed')}</option>
                 <option value="friendica">{t('accounts.providerFriendica')}</option>
                 <option value="bluesky">{t('accounts.providerBluesky')}</option>
@@ -154,6 +159,7 @@ export function AdminProvidersTab({
             <label className="field">
               <span>{t('admin.instanceUrl')}</span>
               <input
+                readOnly={adminProviderDraft.provider === 'instagram'}
                 value={adminProviderDraft.instanceUrl}
                 onChange={(event) => setAdminProviderDraft((c) => ({ ...c, instanceUrl: event.target.value }))}
                 placeholder={instanceUrlPlaceholder(adminProviderDraft.provider)}
@@ -178,16 +184,16 @@ export function AdminProvidersTab({
             onToggle={(event) => setShowAdminProviderAdvanced(event.currentTarget.open)}
           >
             <summary className="advanced-config__summary">{t('admin.advancedConfig')}</summary>
-            {isOAuthProvider ? (
+            {isOAuthProvider || adminProviderDraft.provider === 'instagram' ? (
               <>
-                <p className="hint mt-1">{t('admin.advancedConfigHint')}</p>
+                {isOAuthProvider && <p className="hint mt-1">{t('admin.advancedConfigHint')}</p>}
                 <div className="admin-provider-form__grid">
                   <label className="field">
                     <span>{t('admin.clientId')}</span>
                     <input
                       value={adminProviderDraft.clientId}
                       onChange={(event) => setAdminProviderDraft((c) => ({ ...c, clientId: event.target.value }))}
-                      placeholder={t('admin.placeholderClientIdOptional')}
+                      placeholder={isOAuthProvider ? t('admin.placeholderClientIdOptional') : undefined}
                     />
                   </label>
                   <label className="field">
@@ -199,6 +205,7 @@ export function AdminProvidersTab({
                       placeholder={t('admin.placeholderKeepSecret')}
                     />
                   </label>
+                  {isOAuthProvider && <>
                   <label className="field admin-provider-form__full">
                     <span>{t('admin.scopes')}</span>
                     <input value={adminProviderDraft.scopes} onChange={(event) => setAdminProviderDraft((c) => ({ ...c, scopes: event.target.value }))} />
@@ -217,6 +224,7 @@ export function AdminProvidersTab({
                       onChange={(event) => setAdminProviderDraft((c) => ({ ...c, tokenEndpoint: event.target.value }))}
                     />
                   </label>
+                  </>}
                 </div>
               </>
             ) : (
@@ -311,6 +319,8 @@ function providerLabel(provider: ProviderName, t: (key: string) => string): stri
   switch (provider) {
     case 'mastodon':
       return t('accounts.providerMastodon')
+    case 'instagram':
+      return 'Instagram'
     case 'pixelfed':
       return t('accounts.providerPixelfed')
     case 'friendica':

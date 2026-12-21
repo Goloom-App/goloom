@@ -587,6 +587,8 @@ func MaxCharsForProvider(provider string, override *int) int {
 		return *override
 	}
 	switch strings.ToLower(strings.TrimSpace(provider)) {
+	case "instagram":
+		return 2200
 	case "bluesky":
 		return 300
 	case "friendica":

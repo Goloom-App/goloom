@@ -10,6 +10,10 @@ Store interface in `store.go` (80+ methods). Backend implementations in `sqlite/
 
 ## Local Contracts
 
+- OAuth health polling applies its limit separately to renewable Instagram accounts and expiry notifications. Account and post metrics queues exclude Instagram before applying their limits.
+
+- Instagram callbacks lock the team and initiating membership before account lookup and creation or reconnect in one audit transaction. Token renewal updates only the access-token ciphertext version read before the remote exchange and reloads the winning credentials.
+
 - `UpsertOIDCUserWithPicture` saves the platform user's OIDC picture on insert and update; all user reads, including token lookup and `ListUsers`, return `picture_url`. `UpsertOIDCUser` retains pictureless callers. SQLite and PostgreSQL migrate existing users with an empty default.
 
 - `WithAuditTransaction` routes callback-context store calls through one transaction, including decorated stores and nested backend savepoints; callback errors/cancellation roll back mutation and audit together. Keep provider/network calls outside transactions.

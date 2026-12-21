@@ -2,6 +2,7 @@ package socialtokens
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"git.f4mily.net/goloom/internal/domain"
@@ -9,18 +10,34 @@ import (
 	"git.f4mily.net/goloom/internal/store"
 )
 
-// EnsureMastodonFresh refreshes the access token when it is close to expiry and the account uses Mastodon OAuth with a refresh token.
+// EnsureMastodonFresh refreshes Mastodon and Instagram credentials approaching expiry.
 func EnsureMastodonFresh(ctx context.Context, s store.Store, providers *provider.Registry, account domain.SocialAccount) (domain.SocialAccount, error) {
-	if account.Provider != "mastodon" {
+	instagram := account.Provider == "instagram"
+	if !instagram && account.Provider != "mastodon" {
 		return account, nil
 	}
 	if account.ProviderInstanceID == "" || account.AccessTokenExpiresAt == nil {
 		return account, nil
 	}
-	if time.Until(*account.AccessTokenExpiresAt) > 2*time.Minute {
+	remaining := time.Until(*account.AccessTokenExpiresAt)
+	window := 2 * time.Minute
+	if instagram {
+		window = 7 * 24 * time.Hour
+		if remaining <= 0 {
+			return account, errors.New("Instagram authorization expired; reconnect account")
+		}
+	}
+	if remaining > window {
 		return account, nil
 	}
-	refreshPlain, err := s.DecryptRefreshToken(account)
+	decrypt := s.DecryptRefreshToken
+	if instagram {
+		decrypt = s.DecryptAccessToken
+	}
+	refreshPlain, err := decrypt(account)
+	if instagram && (err != nil || refreshPlain == "") {
+		return account, errors.New("Instagram access token unavailable; reconnect account")
+	}
 	if err != nil || refreshPlain == "" {
 		return account, nil
 	}
@@ -45,10 +62,10 @@ func EnsureMastodonFresh(ctx context.Context, s store.Store, providers *provider
 		return account, err
 	}
 	rt := newRefresh
-	if rt == "" {
+	if rt == "" && !instagram {
 		rt = refreshPlain
 	}
-	if err := s.UpdateSocialAccountTokens(ctx, account.ID, access, rt, exp); err != nil {
+	if err := s.UpdateSocialAccountTokens(ctx, account.ID, access, rt, exp, account.AccessTokenCiphertext); err != nil {
 		return account, err
 	}
 	return s.GetAccountByID(ctx, account.ID)

@@ -202,6 +202,7 @@ export const initialSettings: SettingsState = {
       defaultMaxChars: 500,
       mediaUploads: true,
     },
+    instagram: { enabled: true, defaultMaxChars: 2200, mediaUploads: true },
     pixelfed: {
       enabled: true,
       defaultMaxChars: 2000,

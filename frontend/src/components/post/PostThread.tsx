@@ -129,6 +129,9 @@ export function PostThread({
   })
   const tree = useMemo(() => buildReplyTree(query.data?.replies ?? []), [query.data])
 
+  if (account.provider === 'instagram' && !publishedUrl) {
+    return <p className="hint">{t('accounts.instagramPermalinkUnavailable')}</p>
+  }
   if (!publishedUrl || !THREAD_PROVIDERS.has(account.provider)) return null
 
   const unsupported = query.error instanceof ApiError && query.error.status === 422

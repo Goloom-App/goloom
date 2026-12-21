@@ -125,7 +125,7 @@ func TestTokenScopesEveryReadRoute(t *testing.T) {
 		if method != "GET" {
 			continue
 		}
-		public := path == "/healthz" || path == "/v1/version" || path == "/v1/discovery" || path == "/v1/providers" || path == "/v1/auth/status" || strings.HasPrefix(path, "/v1/oauth/")
+		public := path == "/v1/instagram/photo" || path == "/healthz" || path == "/v1/version" || path == "/v1/discovery" || path == "/v1/providers" || path == "/v1/auth/status" || strings.HasPrefix(path, "/v1/oauth/")
 		crossTeam := path == "/v1/users" || path == "/v1/teams" || path == "/v1/me/review-counts" || path == "/v1/me/team-notification-prefs" || path == "/v1/me/push-subscriptions"
 		for _, method := range []string{http.MethodGet, http.MethodHead} {
 			for _, kind := range []string{"without read", "team bound", "reader", "browser"} {

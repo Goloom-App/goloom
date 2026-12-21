@@ -90,3 +90,14 @@ func (s *Store) LockAutomationSource(ctx context.Context, kind, id string) error
 	}
 	return nil
 }
+
+func (s *Store) LockInstagramConnect(ctx context.Context, teamID, userID string) error {
+	if _, ok := ctx.Value(postgresTxKey{s.pool}).(pgx.Tx); !ok {
+		return fmt.Errorf("Instagram connect requires transaction")
+	}
+	var locked int
+	if err := s.pool.QueryRow(ctx, "select 1 from teams where id=$1 for no key update", teamID).Scan(&locked); err != nil {
+		return err
+	}
+	return s.pool.QueryRow(ctx, "select 1 from team_memberships where team_id=$1 and user_id=$2 and role in ('owner','editor') for share", teamID, userID).Scan(&locked)
+}

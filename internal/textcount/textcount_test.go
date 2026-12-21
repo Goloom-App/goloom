@@ -80,3 +80,11 @@ func TestProviderLength_OtherProviders(t *testing.T) {
 		t.Fatalf("ProviderLength(Mastodon, longURL) = %d, want 23", got)
 	}
 }
+
+func TestInstagramCaptionCodePoints(t *testing.T) {
+	for _, n := range []int{0, 2198, 2199} {
+		if got := ProviderLength("instagram", strings.Repeat("x", n)+"🇩🇪"); got != n+2 {
+			t.Fatalf("prefix %d: got %d", n, got)
+		}
+	}
+}

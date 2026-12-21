@@ -1583,9 +1583,9 @@ function App() {
     }
   }
 
-  async function handleMastodonOAuthConnect() {
+  async function handleAccountOAuthConnect() {
     if (!api || !selectedTeam || !canEditTeamAccounts || !accountDraft.providerInstanceId.trim()) {
-      setError(t('status.selectMastodonForOAuth'))
+      setError(t('status.selectInstanceForOAuth'))
       return
     }
     setSyncing(true)
@@ -1595,14 +1595,14 @@ function App() {
       const returnTo = new URL(window.location.href)
       returnTo.hash = ''
       returnTo.searchParams.set('section', 'accounts')
-      const res = await api.startMastodonOAuth(selectedTeam.id, {
+      const res = await api.startAccountOAuth(selectedTeam.id, accountDraft.provider === 'instagram' ? 'instagram' : 'mastodon', {
         provider_instance_id: accountDraft.providerInstanceId.trim(),
         return_to: returnTo.toString(),
       })
       window.location.assign(res.authorization_url)
     } catch (cause) {
       setSyncing(false)
-      setError(translateApiError(cause instanceof Error ? cause.message : t('status.mastodonOAuthStartFailed'), t))
+      setError(translateApiError(cause instanceof Error ? cause.message : t('status.accountOAuthStartFailed'), t))
     }
   }
 
@@ -2275,7 +2275,7 @@ function App() {
             instancesForAccountConnect={instancesForAccountConnect}
             onDeleteTeamAccount={handleDeleteTeamAccount}
             onConnectSocialAccount={handleConnectSocialAccount}
-            onMastodonOAuthConnect={handleMastodonOAuthConnect}
+            onAccountOAuthConnect={handleAccountOAuthConnect}
             onUpdateTeamAccount={handleUpdateTeamAccount}
             editingAccountId={editingAccountId}
             setEditingAccountId={setEditingAccountId}

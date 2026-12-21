@@ -36,6 +36,7 @@ Core scheduler in `scheduler.go`, specialized job types in separate files.
 - Job types registered in scheduler initialization
 - Poll interval configurable via config
 - Worker pool size configurable
+- Instagram bypasses remote media mappings. Validate the selected team JPEG and mint a fresh URL only at execution. Never store or log the grant. Skip metrics and renew expiring Instagram credentials during account health checks.
 - Polling hands due posts directly to idle workers and stops waiting when the scheduler context is canceled. Workers claim posts immediately before processing, so unassigned posts keep their existing status during shutdown.
 - The poller waits for each worker's claim attempt to finish before continuing. The next poll reads post state after claim attempts from the previous batch.
 - Before publishing, validate the full persisted target list through `postservice.ResolveTargets` against the post team, including already-posted targets on retries. Any invalid target fails the whole post with a log and stored error before publishing any account; never treat filtered targets as success
@@ -44,7 +45,7 @@ Core scheduler in `scheduler.go`, specialized job types in separate files.
 - Integration with store for job persistence
 - Automated post creation and `post.automation_create` audit commit together. RSS dedupe/counters share that transaction; recurring events correlate occurrence and role. System actors retain initiators separately.
 - Direct template fallback after failed AI submission (RSS, recurring main, announcement) records `post.automation_create` with `outcome=fallback` and `error_code=ai_submission_failed`; retain source/author correlation and exclude raw errors. Normal AI-disabled creation stays `outcome=success`. RSS attempts are reserved before job submission under the source transaction; failed reservations create neither jobs nor fallback posts. If dispatch and direct fallback both fail, roll back the post savepoint but commit the released attempt so repeated polls retain the three-attempt cap.
-- Claim publication targets before fallible preparation. Persist provider outcomes with `EnqueueAuditEvent` in one transaction; drain at startup/poll and after outcomes. Delivery retries never invoke providers. Unknown processing targets require reconciliation; explicit rejections and preparation failures remain retryable.
+- Claim publication targets before fallible preparation. Persist provider outcomes with `EnqueueAuditEvent` in one transaction; drain at startup/poll and after outcomes. Delivery retries never invoke providers. Unknown processing targets require reconciliation. Continue attempting other targets and never mark the whole post posted with unresolved targets. Only explicit rejections and preparation failures remain retryable.
 - External calls and review push stay outside database transactions; defer side effects with `store.AfterAuditCommit` when callers can supply a transaction.
 - Source locks serialize RSS imports and recurring generation with callback/skip/regeneration. Pending dedupe accepts only same-team jobs with server-owned automation provenance; authorship never substitutes for an authenticated initiator.
 

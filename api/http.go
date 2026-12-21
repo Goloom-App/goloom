@@ -73,7 +73,8 @@ type destinationInfo struct {
 	Length    int    `json:"length"`
 	Valid     bool   `json:"valid"`
 	// RequiresMedia is true when this provider rejects text-only posts (e.g. Pixelfed).
-	RequiresMedia bool `json:"requires_media,omitempty"`
+	RequiresMedia bool   `json:"requires_media,omitempty"`
+	MediaError    string `json:"media_error,omitempty"`
 	// MissingMedia is true when RequiresMedia holds but the destination has no attachment.
 	MissingMedia bool `json:"missing_media,omitempty"`
 }
@@ -125,6 +126,9 @@ func New(logger *slog.Logger, store store.Store, authService *auth.Service, prov
 
 func (a *API) Handler(limiter *security.Limiter, allowedOrigins []string) http.Handler {
 	mux := http.NewServeMux()
+	if a.providers != nil && a.providers.InstagramMedia != nil {
+		mux.Handle("GET /v1/instagram/photo", a.providers.InstagramMedia)
+	}
 	mux.HandleFunc("GET /healthz", a.handleHealth)
 	mux.HandleFunc("GET /v1/version", a.handleVersion)
 	mux.HandleFunc("GET /v1/discovery", a.handleDiscovery)
@@ -135,6 +139,7 @@ func (a *API) Handler(limiter *security.Limiter, allowedOrigins []string) http.H
 	mux.HandleFunc("POST /v1/auth/session/token", a.handleCreateSessionFromToken)
 	mux.Handle("POST /v1/auth/logout", a.requireAuth(http.HandlerFunc(a.handleLogout)))
 	mux.HandleFunc("GET /v1/oauth/mastodon/callback", a.handleMastodonOAuthCallback)
+	mux.HandleFunc("GET /v1/oauth/instagram/callback", a.handleInstagramOAuthCallback)
 
 	mux.Handle("GET /v1/me", a.requireAuth(http.HandlerFunc(a.handleMe)))
 	mux.Handle("PUT /v1/me/tour", a.requireAuth(http.HandlerFunc(a.handleSetTourDone)))
@@ -191,6 +196,7 @@ func (a *API) Handler(limiter *security.Limiter, allowedOrigins []string) http.H
 	mux.Handle("POST /v1/invitations/accept", a.requireAuth(a.auditedHandler(a.handleAcceptTeamInvitation)))
 	mux.Handle("GET /v1/teams/{teamID}/accounts", a.requireAuth(a.auth.RequireTeamRole("teamID", domain.RoleViewer, domain.RoleEditor, domain.RoleOwner)(auth.RequireTokenScope(auth.ScopeRead)(http.HandlerFunc(a.handleListAccounts)))))
 	mux.Handle("POST /v1/teams/{teamID}/accounts/oauth/mastodon/start", a.requireAuth(a.auth.RequireTeamRole("teamID", domain.RoleEditor, domain.RoleOwner)(http.HandlerFunc(a.handleStartMastodonOAuth))))
+	mux.Handle("POST /v1/teams/{teamID}/accounts/oauth/instagram/start", a.requireAuth(a.auth.RequireTeamRole("teamID", domain.RoleEditor, domain.RoleOwner)(http.HandlerFunc(a.handleStartInstagramOAuth))))
 	mux.Handle("POST /v1/teams/{teamID}/accounts", a.requireAuth(a.auth.RequireTeamRole("teamID", domain.RoleEditor, domain.RoleOwner)(http.HandlerFunc(a.handleCreateAccount))))
 	mux.Handle("GET /v1/teams/{teamID}/media", a.requireAuth(a.auth.RequireTeamRole("teamID", domain.RoleViewer, domain.RoleEditor, domain.RoleOwner)(auth.RequireTokenScope(auth.ScopeRead)(http.HandlerFunc(a.handleTeamMediaList)))))
 	mux.Handle("POST /v1/teams/{teamID}/media", a.requireAuth(a.auth.RequireTeamRole("teamID", domain.RoleEditor, domain.RoleOwner)(http.HandlerFunc(a.handleTeamMediaUploadToLibrary))))
@@ -867,6 +873,10 @@ func (a *API) handleUpdateAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if acc.Provider == "instagram" && (input.AccessToken != nil || input.RefreshToken != nil) {
+		http.Error(w, "Use Instagram Login to reconnect this account", http.StatusBadRequest)
+		return
+	}
 	updated, err := a.store.UpdateAccount(r.Context(), teamID, accountID, input)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -1337,6 +1347,7 @@ func toValidationResponse(res postvalidate.Result) validationResponse {
 			Valid:         d.Valid,
 			RequiresMedia: d.RequiresMedia,
 			MissingMedia:  d.MissingMedia,
+			MediaError:    d.MediaError,
 		})
 	}
 	return validationResponse{

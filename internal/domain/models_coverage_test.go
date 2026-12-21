@@ -195,6 +195,7 @@ func TestMaxCharsForProvider(t *testing.T) {
 		{"bluesky", nil, 300},
 		{"BLUESKY", nil, 300},
 		{"friendica", nil, 5000},
+		{"instagram", nil, 2200},
 		{"unknown_provider", nil, 500},
 		{"mastodon", intPtr(1000), 1000},
 		{"bluesky", intPtr(280), 280},

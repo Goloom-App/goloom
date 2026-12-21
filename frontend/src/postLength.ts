@@ -24,6 +24,7 @@ export function graphemeLength(text: string): number {
 
 /** Effective character count of `text` against `provider`'s limit. */
 export function providerPostLength(provider: string, text: string): number {
+  if (provider.trim().toLowerCase() === 'instagram') return Array.from(text).length
   if (provider.trim().toLowerCase() === 'mastodon') {
     const replaced = text
       .replace(URL_PATTERN, 'x'.repeat(MASTODON_URL_LENGTH))
