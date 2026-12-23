@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.6](https://github.com/Goloom-App/goloom/compare/v0.3.5...v0.3.6) (2026-12-21)
+
+
+### Features
+
+* **instagram:** schedule single-photo feed posts ([#271](https://github.com/Goloom-App/goloom/issues/271)) ([76cc851](https://github.com/Goloom-App/goloom/commit/76cc851777412df52693a13a5153b560cd196444))
+
 ## [0.3.5](https://github.com/Goloom-App/goloom/compare/v0.3.4...v0.3.5) (2026-12-20)
 
 
